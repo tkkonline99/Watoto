@@ -128,6 +128,7 @@ void main() {
       reason: 'page 1 is not showing its own picture',
     );
 
+    await tester.ensureVisible(find.text('Next'));
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 

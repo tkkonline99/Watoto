@@ -221,6 +221,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(location(tester), '/parent');
+    await tester.scrollUntilVisible(
+      find.text('Children'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Children'), findsOneWidget);
   });
 }

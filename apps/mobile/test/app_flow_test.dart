@@ -189,6 +189,11 @@ void main() {
     await tester.enterText(find.byType(TextField), 'secret123');
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Children'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Children'), findsOneWidget);
   });
 
@@ -477,6 +482,11 @@ void main() {
     await tester.enterText(find.byType(TextField), '1234');
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Children'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Children'), findsOneWidget);
     // The dashboard names the child in both the weekly snapshot and the
     // children list, so more than one match is expected here.

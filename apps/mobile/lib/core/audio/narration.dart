@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import '../analytics/analytics.dart';
 import '../offline/offline_providers.dart';
+import '../state/accessibility_settings.dart';
 import 'sfx_backend_io.dart'
     if (dart.library.js_interop) 'sfx_backend_web.dart';
 import 'voice_pack_service.dart';
@@ -45,6 +46,11 @@ class NarrationController extends Notifier<bool> {
   /// when idle. Listeners can highlight the spoken word in story/lesson text.
   final ValueNotifier<NarrationWordSpan?> activeWord =
       ValueNotifier<NarrationWordSpan?>(null);
+
+  /// True only while a line is actually being voiced (VO clip or TTS). Distinct
+  /// from this notifier's own state, which means "narration is switched on".
+  /// Drives Kibo's talking animation.
+  final ValueNotifier<bool> isSpeaking = ValueNotifier<bool>(false);
 
   /// Optional bundled voiceover asset set (`audio/<lang>/<audioKey>.mp3`).
   /// Populated when the offline VO pack is bundled or injected in tests.
@@ -640,6 +646,7 @@ class NarrationController extends Notifier<bool> {
     final generation = _generation;
     final replaced = _replaced.future;
     bool isCurrent() => generation == _generation;
+    isSpeaking.value = true;
     try {
       // 1. Prefer a bundled offline neural voiceover MP3 when present.
       final voAsset = resolveVoAsset(langCode, audioKey, _bundledVoAssets);
@@ -674,6 +681,9 @@ class NarrationController extends Notifier<bool> {
       await _ensureVoice(tts, langCode);
 
       var pace = _paceFor(langCode);
+      if (ref.read(accessibilitySettingsProvider).slowNarration) {
+        pace *= 0.8;
+      }
       var pitch = _pitch;
       switch (style) {
         case SpeakStyle.cheer:
@@ -705,6 +715,7 @@ class NarrationController extends Notifier<bool> {
     } finally {
       if (isCurrent()) {
         activeWord.value = null;
+        isSpeaking.value = false;
       }
     }
   }
@@ -728,6 +739,7 @@ class NarrationController extends Notifier<bool> {
   Future<void> stop() async {
     _replaceCurrent();
     activeWord.value = null;
+    isSpeaking.value = false;
     try {
       await _voBackend.stop();
     } catch (_) {}

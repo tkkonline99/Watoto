@@ -198,6 +198,8 @@ const optionWords = <String, OptionWord>{
   'water': OptionWord('Water', 'Maji', 'Eau'),
   'fire': OptionWord('Fire', 'Moto', 'Feu'),
   'rock': OptionWord('Rock', 'Mwamba', 'Rocher'),
+  'stone': OptionWord('Stone', 'Jiwe', 'Pierre'),
+  'stones': OptionWord('Stones', 'Mawe', 'Pierres'),
   'mountain': OptionWord('Mountain', 'Mlima', 'Montagne'),
   'river': OptionWord('River', 'Mto', 'Rivière'),
   'ocean': OptionWord('Ocean', 'Bahari', 'Océan'),

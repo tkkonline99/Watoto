@@ -167,7 +167,14 @@ class _AskKiboSheetState extends ConsumerState<AskKiboSheet> {
           children: [
             Row(
               children: [
-                const MascotWidget(mood: MascotMood.think, size: 44),
+                ValueListenableBuilder<bool>(
+                  valueListenable:
+                      ref.read(narrationProvider.notifier).isSpeaking,
+                  builder: (context, speaking, _) => MascotWidget(
+                    mood: speaking ? MascotMood.speak : MascotMood.think,
+                    size: 44,
+                  ),
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

@@ -18,6 +18,7 @@ import '../../features/curriculum/subject_i18n.dart';
 import '../../features/gamification/achievements_sheet.dart';
 import '../../features/gamification/badge_toast.dart';
 import '../../features/gamification/daily_challenge.dart';
+import '../../features/gamification/micro_skill_diagnostics.dart';
 import '../../features/gamification/mascot_mood.dart';
 import '../../features/gamification/next_best.dart';
 import '../../features/gamification/rewards.dart';
@@ -263,35 +264,27 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
                 crossAxisSpacing: 12,
                 childAspectRatio: 1.02,
                 children: [
-                  for (var i = 0; i < subjectCatalog.length; i++)
+                  for (final subject in (child == null
+                      ? subjectCatalog
+                      : subjectsForStage(stageForChild(child, store))))
                     _ActivityTile(
-                      color: _tileColors[i % _tileColors.length],
-                      emoji: subjectCatalog[i].emoji,
-                      progress: subjectRings[subjectCatalog[i].key],
+                      color: _tileColors[subjectCatalog.indexOf(subject) %
+                          _tileColors.length],
+                      emoji: subject.emoji,
+                      progress: subjectRings[subject.key],
                       label: localizedSubject(
-                        subjectCatalog[i].englishLabel,
+                        subject.englishLabel,
                         lang,
                       ),
-                      semanticsHint: l10n.changeAgeHint,
                       onTap: () => _openSubject(
                         context,
                         ref,
-                        subject: subjectCatalog[i],
+                        subject: subject,
                         heading: localizedSubject(
-                          subjectCatalog[i].englishLabel,
+                          subject.englishLabel,
                           lang,
                         ),
                         forceAgePicker: false,
-                      ),
-                      onLongPress: () => _openSubject(
-                        context,
-                        ref,
-                        subject: subjectCatalog[i],
-                        heading: localizedSubject(
-                          subjectCatalog[i].englishLabel,
-                          lang,
-                        ),
-                        forceAgePicker: true,
                       ),
                     ),
                   _ActivityTile(
@@ -319,6 +312,26 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
               SavannaWordOfTheDayCard(locale: lang),
               const SizedBox(height: 12),
               _AiKidToolsRow(locale: lang),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => context.push('/sandbox'),
+                      icon: const Icon(Icons.palette_rounded),
+                      label: const Text('Creative Corner'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => context.push('/placement'),
+                      icon: const Icon(Icons.explore_rounded),
+                      label: const Text('Find My Level'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -564,7 +577,7 @@ class _MascotCompanionState extends ConsumerState<_MascotCompanion> {
       MascotMood.sleep => l10n.mascotMissedYou,
       MascotMood.cheer => l10n.mascotProud(streak),
       MascotMood.think => l10n.mascotCurious,
-      MascotMood.idle => l10n.mascotReady,
+      MascotMood.idle || MascotMood.speak => l10n.mascotReady,
     };
     final line = _tickledLine ?? defaultLine;
 
@@ -588,7 +601,14 @@ class _MascotCompanionState extends ConsumerState<_MascotCompanion> {
                     child: AnimatedScale(
                       scale: _tickleCount.isOdd ? 1.14 : 1.0,
                       duration: const Duration(milliseconds: 160),
-                      child: MascotWidget(mood: mood, size: 48),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable:
+                            ref.read(narrationProvider.notifier).isSpeaking,
+                        builder: (context, speaking, _) => MascotWidget(
+                          mood: speaking ? MascotMood.speak : mood,
+                          size: 48,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -937,7 +957,7 @@ Future<void> _openSubject(
   final store = ref.read(offlineStoreProvider);
   CurriculumStage? stage;
 
-  if (!forceAgePicker && child != null) {
+  if (child != null) {
     final preferred = stageForChild(child, store);
     for (final s in available) {
       if (s.stage == preferred.stage) {
@@ -945,25 +965,15 @@ Future<void> _openSubject(
         break;
       }
     }
-    stage ??= available.reduce(
-      (a, b) => (a.stage - preferred.stage).abs() <=
-              (b.stage - preferred.stage).abs()
-          ? a
-          : b,
+    if (stage == null) return;
+  } else {
+    stage = await showAgePicker(
+      context,
+      stages: available,
+      heading: heading,
     );
   }
-
-  stage ??= await showAgePicker(
-    context,
-    stages: available,
-    heading: heading,
-  );
   if (stage == null || !context.mounted) return;
-
-  if (child != null && forceAgePicker) {
-    await store.setPreferredStage(child.id, stage.stage);
-  }
-  if (!context.mounted) return;
 
   final topic = subject.topicNameFor(stage);
   if (topic == null) return;
@@ -1245,12 +1255,24 @@ class _ContinueLearningCard extends ConsumerWidget {
 
     final headline = _headline(target.reason);
     final bedtime = ref.watch(bedtimeModeProvider);
+    final boost = libAsync.maybeWhen(
+      data: (lib) => child == null
+          ? null
+          : recommendedFocusItem(
+              items: lib.all,
+              records: ref.read(offlineStoreProvider).reviewRecords(child.id),
+            ),
+      orElse: () => null,
+    );
 
-    return Semantics(
-      button: true,
-      label: '$headline. ${target.item.title}',
-      child: Material(
-        color: bedtime
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          label: '$headline. ${target.item.title}',
+          child: Material(
+            color: bedtime
             ? Colors.white.withValues(alpha: 0.90)
             : WatotoColors.sky.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
@@ -1307,7 +1329,21 @@ class _ContinueLearningCard extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+        ),
+        ),
+        if (boost != null && boost.item.id != target.item.id)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                avatar: const Text('🎯'),
+                label: Text('Practice Boost: ${boost.skill.label}'),
+                onPressed: () => context.push('/play/${boost.item.id}'),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1553,8 +1589,6 @@ class _ActivityTile extends StatelessWidget {
     required this.emoji,
     required this.label,
     required this.onTap,
-    this.onLongPress,
-    this.semanticsHint,
     this.progress,
   });
 
@@ -1562,8 +1596,6 @@ class _ActivityTile extends StatelessWidget {
   final String emoji;
   final String label;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-  final String? semanticsHint;
 
   /// Completion 0–1 for this subject at the child's stage; null hides the ring
   /// (library still loading, or no content for this subject at this stage).
@@ -1577,7 +1609,6 @@ class _ActivityTile extends StatelessWidget {
     // right role and the emoji is decorative (excluded) so it isn't read out.
     return Semantics(
       button: true,
-      hint: semanticsHint,
       value: p == null ? null : '${(p * 100).round()}%',
       child: Material(
         color: color,
@@ -1585,7 +1616,6 @@ class _ActivityTile extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
-          onLongPress: onLongPress,
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
