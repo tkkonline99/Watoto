@@ -102,10 +102,16 @@ def _stage_primary(raw: str) -> int:
 
 
 def _circle(draw, cx, cy, r, fill, outline=None, width=0):
+    if outline is None and isinstance(fill, tuple) and len(fill) == 4 and fill[3] == 255 and r >= 22 and fill not in (NAVY, DARK):
+        outline, width = NAVY, 4
     draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill, outline=outline, width=width)
 
 
 def _ellipse(draw, box, fill, outline=None, width=0):
+    w = abs(box[2] - box[0])
+    h = abs(box[3] - box[1])
+    if outline is None and isinstance(fill, tuple) and len(fill) == 4 and fill[3] == 255 and min(w, h) >= 36 and fill not in (NAVY, DARK):
+        outline, width = NAVY, 4
     draw.ellipse(box, fill=fill, outline=outline, width=width)
 
 
@@ -114,7 +120,7 @@ def _soft_shadow(draw, cx, cy, r, alpha=40):
 
 
 def draw_sun(draw, cx, cy, r, color=GOLD):
-    _circle(draw, cx, cy, r, color)
+    _circle(draw, cx, cy, r, color, outline=NAVY, width=5)
     for a in range(0, 360, 45):
         rad = math.radians(a)
         x1 = cx + math.cos(rad) * (r + 8)
@@ -130,7 +136,7 @@ def draw_star(draw, cx, cy, r, color=GOLD):
         ang = math.radians(-90 + i * 36)
         rad = r if i % 2 == 0 else r * 0.42
         pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
-    draw.polygon(pts, fill=color)
+    draw.polygon(pts, fill=color, outline=NAVY, width=4)
 
 
 def draw_cloud(draw, cx, cy, s, color=WHITE):
@@ -260,7 +266,7 @@ def draw_bunny(draw, cx, cy, s):
 
 
 def draw_tree(draw, cx, cy, s):
-    draw.rectangle([cx - s * 0.12, cy, cx + s * 0.12, cy + s * 0.9], fill=BROWN)
+    draw.rounded_rectangle([cx - s * 0.14, cy, cx + s * 0.14, cy + s * 0.9], radius=8, fill=BROWN, outline=NAVY, width=4)
     _circle(draw, cx, cy - s * 0.15, s * 0.55, LEAF)
     _circle(draw, cx - s * 0.35, cy + s * 0.05, s * 0.35, GREEN)
     _circle(draw, cx + s * 0.35, cy + s * 0.05, s * 0.35, GREEN)
@@ -275,18 +281,20 @@ def draw_flower(draw, cx, cy, s, petal=PINK):
 
 def draw_house(draw, cx, cy, s):
     body = [cx - s, cy - s * 0.2, cx + s, cy + s]
-    draw.rectangle(body, fill=PEACH)
+    draw.rectangle(body, fill=PEACH, outline=NAVY, width=5)
     draw.polygon(
         [(cx - s * 1.15, cy - s * 0.15), (cx, cy - s * 1.05), (cx + s * 1.15, cy - s * 0.15)],
         fill=CORAL,
+        outline=NAVY,
+        width=5,
     )
-    draw.rectangle([cx - s * 0.22, cy + s * 0.2, cx + s * 0.22, cy + s], fill=BROWN)
-    _circle(draw, cx + s * 0.5, cy + s * 0.15, s * 0.18, SKY)
+    draw.rectangle([cx - s * 0.22, cy + s * 0.2, cx + s * 0.22, cy + s], fill=BROWN, outline=NAVY, width=4)
+    _circle(draw, cx + s * 0.5, cy + s * 0.15, s * 0.18, SKY, outline=NAVY, width=4)
 
 
 def draw_car(draw, cx, cy, s, color=CORAL):
-    draw.rounded_rectangle([cx - s, cy - s * 0.25, cx + s, cy + s * 0.35], radius=20, fill=color)
-    draw.rounded_rectangle([cx - s * 0.55, cy - s * 0.65, cx + s * 0.35, cy - s * 0.15], radius=16, fill=SOFT_SKY)
+    draw.rounded_rectangle([cx - s, cy - s * 0.25, cx + s, cy + s * 0.35], radius=20, fill=color, outline=NAVY, width=5)
+    draw.rounded_rectangle([cx - s * 0.55, cy - s * 0.65, cx + s * 0.35, cy - s * 0.15], radius=16, fill=SOFT_SKY, outline=NAVY, width=4)
     _circle(draw, cx - s * 0.55, cy + s * 0.4, s * 0.28, NAVY)
     _circle(draw, cx + s * 0.55, cy + s * 0.4, s * 0.28, NAVY)
     _circle(draw, cx - s * 0.55, cy + s * 0.4, s * 0.12, SOFT_GRAY)
@@ -298,19 +306,23 @@ def draw_fish(draw, cx, cy, s, color=TEAL):
     draw.polygon(
         [(cx - s * 0.85, cy), (cx - s * 1.4, cy - s * 0.45), (cx - s * 1.4, cy + s * 0.45)],
         fill=color,
+        outline=NAVY,
+        width=4,
     )
     _circle(draw, cx + s * 0.35, cy - s * 0.1, s * 0.1, NAVY)
     _circle(draw, cx + s * 0.38, cy - s * 0.13, s * 0.035, WHITE)
 
 
 def draw_book(draw, cx, cy, s):
-    draw.rounded_rectangle([cx - s, cy - s * 0.7, cx + s, cy + s * 0.7], radius=12, fill=CORAL)
-    draw.rectangle([cx - 4, cy - s * 0.7, cx + 4, cy + s * 0.7], fill=GOLD)
+    draw.rounded_rectangle([cx - s, cy - s * 0.7, cx + s, cy + s * 0.7], radius=12, fill=CORAL, outline=NAVY, width=5)
+    draw.rectangle([cx - 4, cy - s * 0.7, cx + 4, cy + s * 0.7], fill=GOLD, outline=NAVY, width=3)
     for i, y in enumerate([-0.25, 0, 0.25]):
         draw.rounded_rectangle(
             [cx + 20, cy + s * y - 8, cx + s * 0.75, cy + s * y + 8],
             radius=4,
             fill=WHITE,
+            outline=NAVY,
+            width=2,
         )
 
 
@@ -972,8 +984,10 @@ def render_image(image_ref: str, stage_raw: str, art_brief: str,
     motif = classify_and_draw(draw, art_brief, name, stage, seed, subject)
     if motif is None and fallback_text:
         motif = classify_and_draw(draw, f"{art_brief} {fallback_text}", name, stage, seed, subject)
-    if motif is None and skill:
-        fallback_motif = SKILL_FALLBACK.get(skill)
+    if motif is None:
+        fallback_motif = SKILL_FALLBACK.get(skill) if skill else None
+        if not fallback_motif and subject:
+            fallback_motif = SUBJECT_FALLBACK.get(subject)
         if fallback_motif and fallback_motif in MOTIF_PAINTERS:
             cx, cy = SIZE // 2, SIZE // 2 + 10
             if fallback_motif == "number":
@@ -988,6 +1002,41 @@ def render_image(image_ref: str, stage_raw: str, art_brief: str,
     if stage <= 3:
         img = img.filter(ImageFilter.SMOOTH_MORE)
     return img
+
+
+SUBJECT_FALLBACK = {
+    "Animals": "animal",
+    "Body Parts": "body",
+    "Cause & Effect": "ball",
+    "Counting & Numbers": "number",
+    "Creative Arts": "palette",
+    "Creativity & Coding": "robot",
+    "Creativity & Tech": "tablet",
+    "Digital Literacy & Coding": "tablet",
+    "Early Language": "face",
+    "Emotions": "emotion",
+    "First Numbers": "number",
+    "Health": "health",
+    "Language & Literacy": "book",
+    "Logic & Coding": "robot",
+    "Math": "math",
+    "Math & Logic": "math",
+    "Music & Routines": "music",
+    "Object Permanence": "box",
+    "Patterns & Opposites": "shapes",
+    "Phonological Awareness": "reading",
+    "Reading": "book",
+    "Reading & Writing": "book",
+    "Science": "science",
+    "Science & Nature": "plant",
+    "Sensory Exploration": "palette",
+    "Social Studies": "community",
+    "Social-Emotional": "emotion",
+    "Tracing & Stories": "writing",
+    "Vocabulary": "reading",
+    "Writing": "writing",
+    "Writing & Grammar": "writing",
+}
 
 
 SKILL_FALLBACK = {
