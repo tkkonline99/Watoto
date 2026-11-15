@@ -25,6 +25,12 @@ class ParentAnalyticsCard extends StatelessWidget {
         : (recent.map((a) => a.scorePct).reduce((a, b) => a + b) /
                 recent.length)
             .round();
+    final gain = recent.length >= 2
+        ? recent.last.scorePct - recent.first.scorePct
+        : 0;
+    final gainLabel = recent.length >= 2
+        ? ' • Gain: ${gain >= 0 ? '+$gain%' : '$gain%'}'
+        : '';
     final totalRetries = recent.fold<int>(0, (sum, a) => sum + a.retries);
     final shaky = records
         .where((r) => r.lastScore < 75 || r.retries > 0)
@@ -53,7 +59,7 @@ class ParentAnalyticsCard extends StatelessWidget {
                   child: Text(
                     recent.isEmpty
                         ? 'No graded quizzes yet'
-                        : 'Avg Accuracy: $avg% • Retries: $totalRetries',
+                        : 'Avg Accuracy: $avg% • Retries: $totalRetries$gainLabel',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),

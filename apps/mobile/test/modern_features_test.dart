@@ -15,6 +15,7 @@ import 'package:watoto_mobile/core/widgets/illustrated_art.dart';
 import 'package:watoto_mobile/core/widgets/mascot_widget.dart';
 import 'package:watoto_mobile/domain/models/child_profile.dart';
 import 'package:watoto_mobile/domain/rules/review.dart';
+import 'package:watoto_mobile/features/child_home/sing_along_sheet.dart';
 import 'package:watoto_mobile/features/gamification/coplay_duel_screen.dart';
 import 'package:watoto_mobile/features/gamification/creative_sandbox_screen.dart';
 import 'package:watoto_mobile/features/gamification/letter_tracing_tab.dart';
@@ -30,6 +31,7 @@ import 'package:watoto_mobile/features/library/play_story_view.dart';
 import 'package:watoto_mobile/features/library/procedural_questions.dart';
 import 'package:watoto_mobile/features/onboarding/placement_warmup_screen.dart';
 import 'package:watoto_mobile/features/parent/classroom_mode_screen.dart';
+import 'package:watoto_mobile/features/parent/parent_analytics_card.dart';
 import 'package:watoto_mobile/features/parent/printable_worksheet.dart';
 
 import 'support/phone_viewport.dart';
@@ -595,5 +597,47 @@ void main() {
     expect(raw.contains('WATOTO ACHIEVEMENT CERTIFICATE'), isTrue);
     expect(raw.contains('Zuri'), isTrue);
     expect(raw.trim().endsWith('%%EOF'), isTrue);
+  });
+
+  testWidgets('SingAlongSheet switches songs and languages cleanly', (tester) async {
+    debugDisableMascotAnimation = true;
+    addTearDown(() => debugDisableMascotAnimation = false);
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [offlineStoreProvider.overrideWithValue(store)],
+        child: const MaterialApp(home: Scaffold(body: SingAlongSheet())),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Jambo, jambo, hello my friend!'), findsOneWidget);
+
+    await tester.tap(find.text('SW'));
+    await tester.pump();
+    expect(find.text('Jambo, jambo, habari rafiki!'), findsOneWidget);
+
+    await tester.tap(find.text('FR'));
+    await tester.pump();
+    expect(find.text('Jambo, jambo, bonjour mon ami !'), findsOneWidget);
+  });
+
+  testWidgets('ParentAnalyticsCard shows pre/post learning gain', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ParentAnalyticsCard(
+            childName: 'Amani',
+            attempts: [
+              (scorePct: 90, retries: 0, at: DateTime(2026, 7, 2)),
+              (scorePct: 60, retries: 1, at: DateTime(2026, 7, 1)),
+            ],
+            records: const [],
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('Gain: +30%'), findsOneWidget);
   });
 }

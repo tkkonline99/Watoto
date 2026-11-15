@@ -35,6 +35,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../ai/ai_smart_practice_sheet.dart';
 import '../ai/ai_story_weaver_sheet.dart';
 import 'savanna_sketchpad_sheet.dart';
+import 'sing_along_sheet.dart';
 
 /// Child home — welcome bar, a concrete daily challenge, and subject tiles.
 /// Age is inferred from the child's profile (and remembered after a long-press
@@ -644,9 +645,20 @@ class _MascotCompanionState extends ConsumerState<_MascotCompanion> {
                       size: 18,
                       color: WatotoColors.deep.withValues(alpha: 0.5),
                     ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: const ValueKey('open-sing-along-button'),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Sing-Along Songs',
+                    onPressed: () => showSingAlongSheet(context),
+                    icon: const Icon(
+                      Icons.music_note_rounded,
+                      color: WatotoColors.sky,
+                    ),
+                  ),
                   IconButton(
                     key: const ValueKey('open-sketchpad-button'),
+                    visualDensity: VisualDensity.compact,
                     tooltip: 'Savanna Sketchpad',
                     onPressed: () => showSavannaSketchpad(context),
                     icon: const Icon(
