@@ -139,6 +139,21 @@ class TableHygiene(unittest.TestCase):
                 seen[term] = motif.key
         self.assertEqual(clashes, [])
 
+    def test_prompt_boilerplate_is_stripped(self):
+        # Boilerplate contains "letters", "sentence", "soft", "draw" — none of
+        # those may hijack a brief about a leaf in water or Amir writing.
+        leaf_brief = (
+            "Flat pastel cartoon, 512x512, soft rounded shapes, no text, "
+            "no letters or numerals drawn in the image. Scene: The leaf in water. "
+            "DO NOT depict the answer (Floats) or anything that reveals it; "
+            "draw only what the sentence states."
+        )
+        self.assertNotEqual(classify_key(leaf_brief), "book")
+        self.assertNotEqual(classify_key(leaf_brief), "palette")
+
+        amir_brief = "He starts with a capital letter and writes a sentence."
+        self.assertEqual(classify_key(amir_brief), "writing")
+
     def test_terms_are_lowercase_and_stripped(self):
         for motif in MOTIFS:
             for term in motif.terms:

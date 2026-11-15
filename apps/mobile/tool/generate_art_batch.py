@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from brief_classifier import classify
+from brief_classifier import classify, strip_prompt_boilerplate
 
 try:
     from PIL import Image, ImageDraw, ImageFilter
@@ -315,9 +315,15 @@ def draw_book(draw, cx, cy, s):
 
 
 def draw_apple(draw, cx, cy, s):
-    _circle(draw, cx, cy, s, CORAL)
-    draw.rectangle([cx - 6, cy - s - 20, cx + 6, cy - s + 10], fill=BROWN)
-    _ellipse(draw, [cx + 5, cy - s - 10, cx + s * 0.55, cy - s * 0.55], LEAF)
+    # Soft drop shadow
+    _ellipse(draw, [cx - s * 0.72, cy + s * 0.85, cx + s * 0.72, cy + s * 1.05], (2, 48, 71, 30))
+    # Main body with bold #023047 outline
+    draw.ellipse([cx - s, cy - s, cx + s, cy + s], fill=CORAL, outline=NAVY, width=6)
+    # Gloss highlight
+    draw.ellipse([cx - s * 0.58, cy - s * 0.55, cx - s * 0.18, cy - s * 0.15], fill=(255, 220, 210, 180))
+    # Stem & leaf with outline
+    draw.rounded_rectangle([cx - 7, cy - s - 22, cx + 7, cy - s + 10], radius=4, fill=BROWN, outline=NAVY, width=4)
+    draw.ellipse([cx + 4, cy - s - 16, cx + s * 0.58, cy - s * 0.52], fill=LEAF, outline=NAVY, width=4)
 
 
 def draw_number_badge(draw, cx, cy, n: str, color=TEAL):
@@ -377,27 +383,8 @@ _SCENE_RE = re.compile(r"\bscene\s*:\s*(.*)", re.IGNORECASE | re.DOTALL)
 
 
 def scene_of(brief: str) -> str:
-    """The part of a brief that says what to draw, without the style preamble.
-
-    Every step brief is written as a style boilerplate followed by the actual
-    subject: "Flat pastel cartoon, 512x512, soft rounded shapes, no text, no
-    letters or numerals drawn in the image. Scene: Look at the black and white
-    swirls."
-
-    The classifier below matches on substrings, and that boilerplate was being
-    fed to it along with the scene. The word **cartoon contains "car"**, so the
-    `"car" in t` rule matched all 820 step briefs and every one of them
-    rendered as a car — including "The dark sky" and "black and white swirls".
-    "letters" collides with the `"letter"` rule the same way; car simply came
-    first in the cascade. Nobody had rendered these, which is presumably how it
-    went unnoticed.
-
-    Splitting on "Scene:" fixes both at once and needs no change to the
-    keyword rules, several of which are deliberate prefix matches ("phon" for
-    phonics and phonemes) that word-boundary matching would break.
-    """
-    m = _SCENE_RE.search(brief or "")
-    return (m.group(1) if m else (brief or "")).strip()
+    """The part of a brief that says what to draw, without the style preamble."""
+    return strip_prompt_boilerplate(brief)
 
 # ------------------------------------------------------------- motif painters
 #
@@ -1094,6 +1081,8 @@ def main():
     ap.add_argument("--stages", default="1,2,3,4,5", help="Comma stages (default free-tier 1-5)")
     ap.add_argument("--all", action="store_true", help="Generate every stage (1-10)")
     ap.add_argument("--force", action="store_true", help="Overwrite existing PNGs")
+    ap.add_argument("--force-procedural", action="store_true",
+                    help="Overwrite existing procedural PNGs (<40KB), preserving pilot/AI art")
     ap.add_argument("--out", default=str(OUT_ROOT), help="Output assets/images root")
     args = ap.parse_args()
 
@@ -1109,8 +1098,9 @@ def main():
         # image_ref is like img/s01/ball.png
         dest = out_root / ref
         if dest.exists() and not args.force:
-            skipped += 1
-            continue
+            if not (args.force_procedural and dest.stat().st_size < 40960):
+                skipped += 1
+                continue
         img = render_image(ref, row["stage"],
                            row.get("art_brief") or Path(ref).stem,
                            row.get("subject") or "",

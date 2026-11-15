@@ -40,6 +40,18 @@ import re
 from dataclasses import dataclass, field
 
 WORD_RE = re.compile(r"[a-z0-9]+")
+_SCENE_RE = re.compile(r"\bscene\s*:\s*(.*)", re.IGNORECASE | re.DOTALL)
+_DO_NOT_DEPICT_RE = re.compile(r"\bDO NOT depict\b.*", re.IGNORECASE | re.DOTALL)
+
+
+def strip_prompt_boilerplate(text: str) -> str:
+    """Extract only the scene description from an art-generation prompt."""
+    s = text or ""
+    m = _SCENE_RE.search(s)
+    if m:
+        s = m.group(1)
+    s = _DO_NOT_DEPICT_RE.sub("", s)
+    return s.strip()
 
 # Words that carry no picture and would otherwise pull weight around.
 STOP = frozenset("""
@@ -343,7 +355,7 @@ def classify(brief: str, subject: str = "") -> Verdict:
     book for every reading lesson — but it may break a tie, which is all it is
     trusted for.
     """
-    ws = words(brief)
+    ws = words(strip_prompt_boilerplate(brief))
     if not ws:
         return Verdict(None)
     # Counted, not just seen: how often a word appears is most of what tells
