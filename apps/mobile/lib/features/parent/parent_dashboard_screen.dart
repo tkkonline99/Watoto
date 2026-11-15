@@ -15,6 +15,7 @@ import '../../core/l10n/store_error_text.dart';
 import '../../core/offline/desktop_export_stub.dart'
     if (dart.library.io) '../../core/offline/desktop_export_io.dart';
 import '../../core/offline/offline_providers.dart';
+import '../../core/state/accessibility_settings.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../data/cloud/cloud_sync.dart';
@@ -23,9 +24,16 @@ import '../../features/auth/entitlements.dart';
 import '../../features/auth/parent_gate_dialog.dart';
 import '../../features/gamification/achievements_sheet.dart';
 import '../../features/gamification/badge_stats_source.dart';
+import '../../features/gamification/micro_skill_diagnostics.dart';
+import '../../features/gamification/skill_mastery.dart';
+import '../../features/library/library_repository.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'family_layer.dart';
+import 'parent_analytics_card.dart';
 import 'parent_insights.dart';
+import 'pdf_download_io.dart'
+    if (dart.library.js_interop) 'pdf_download_web.dart';
+import 'printable_worksheet.dart';
 import 'reminders/reminder_service.dart';
 import 'weekly_snapshot.dart';
 
@@ -622,6 +630,122 @@ class ParentDashboardScreen extends ConsumerWidget {
                 l10n.weeklySnapshotEmpty,
                 style: const TextStyle(color: Colors.black54),
               ),
+            if (children.isNotEmpty)
+              ref.watch(libraryProvider).maybeWhen(
+                    data: (repo) {
+                      final active = children.first;
+                      final mastery = computeSubjectMastery(
+                        items: repo.all,
+                        records: store.reviewRecords(active.id),
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: SkillMasteryCard(subjects: mastery),
+                      );
+                    },
+                    orElse: () => const SizedBox.shrink(),
+                  ),
+            const SizedBox(height: 12),
+            _LearningComfortCard(),
+            if (children.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ParentAnalyticsCard(
+                childName: children.first.nickname,
+                attempts: store.attemptHistory(children.first.id),
+                records: store.reviewRecords(children.first.id),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final active = children.first;
+                  final due = store
+                      .reviewRecords(active.id)
+                      .where((r) => r.reps < 3)
+                      .take(5)
+                      .toList();
+                  final worksheetLines = [
+                    if (due.isEmpty)
+                      '10-minute story read-along + 5 addition facts (1-10)'
+                    else
+                      for (final r in due)
+                        '${r.subject} (Stage ${r.stage}): ${r.itemId}',
+                  ];
+                  final pdfBytes = buildPracticePdfBytes(
+                    title: 'Watoto Practice Sheet - ${active.nickname}',
+                    lines: worksheetLines,
+                  );
+                  final lines = [
+                    'Watoto Practice Sheet — ${active.nickname}',
+                    for (final l in worksheetLines) '• $l',
+                    '',
+                    'PDF ready (${pdfBytes.length} bytes)',
+                  ].join('\n');
+                  Clipboard.setData(ClipboardData(text: lines));
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: const Text('Printable Practice Sheet'),
+                      content: SelectableText(lines),
+                      actions: [
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final certBytes = buildAchievementCertificatePdfBytes(
+                              childName: active.nickname,
+                              xp: store.xpFor(active.id),
+                              streakDays: store.streakFor(active.id),
+                              masteredLabels: {
+                                for (final r in store.reviewRecords(active.id))
+                                  if (r.reps >= 2) r.subject,
+                              }.toList(),
+                            );
+                            final saved = await saveOrDownloadPdf(
+                              bytes: certBytes,
+                              filename:
+                                  'watoto_certificate_${active.nickname.toLowerCase()}.pdf',
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Certificate saved: $saved')),
+                            );
+                          },
+                          icon: const Icon(Icons.workspace_premium_rounded),
+                          label: const Text('Certificate PDF'),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final saved = await saveOrDownloadPdf(
+                              bytes: pdfBytes,
+                              filename:
+                                  'watoto_practice_${active.nickname.toLowerCase()}.pdf',
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('PDF saved: $saved')),
+                            );
+                          },
+                          icon: const Icon(Icons.download_rounded),
+                          label: const Text('Download PDF'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.print_rounded),
+                label: const Text('Generate Printable Practice Sheet'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/classroom'),
+                icon: const Icon(Icons.school_rounded),
+                label: const Text('Teacher / Classroom Mode'),
+              ),
+            ],
             const SizedBox(height: 16),
             Text(l10n.parentInsights, style: _section),
             const SizedBox(height: 8),
@@ -912,8 +1036,22 @@ class ParentDashboardScreen extends ConsumerWidget {
               subtitle: Text(l10n.readAloudBody),
               onChanged: (_) => ref.read(narrationProvider.notifier).toggle(),
             ),
+            StatefulBuilder(
+              builder: (context, setLocal) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: store.getCustomSetting('story_ambient_v1') != '0',
+                title: const Text('Story Ambient Chime'),
+                subtitle: const Text('Play a gentle warm chime when opening a story.'),
+                onChanged: (v) async {
+                  await store.setCustomSetting('story_ambient_v1', v ? '1' : '0');
+                  setLocal(() {});
+                },
+              ),
+            ),
             const _NarrationAvailabilityNotice(),
             const _VoicePackCard(),
+            const _OfflineCurriculumPackCard(),
+            const _MicroSkillDiagnosticsCard(),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: ref.watch(dyslexiaFriendlyProvider),
@@ -1339,6 +1477,54 @@ class _VoicePackCardState extends ConsumerState<_VoicePackCard> {
   }
 }
 
+class _LearningComfortCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(accessibilitySettingsProvider);
+    final notifier = ref.read(accessibilitySettingsProvider.notifier);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Learning Comfort & Accessibility',
+              style: TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Calm / Low-Stimulation Mode'),
+              subtitle: const Text('Reduces confetti and fast animations'),
+              value: settings.calmMode,
+              onChanged: notifier.toggleCalmMode,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Dyslexia-Friendly Spacing'),
+              subtitle: const Text('Increases letter spacing for reading'),
+              value: settings.dyslexiaFont,
+              onChanged: notifier.toggleDyslexiaFont,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Slower Narration (0.8x)'),
+              subtitle: const Text('Easier pace for early readers'),
+              value: settings.slowNarration,
+              onChanged: notifier.toggleSlowNarration,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _WeeklyCard extends StatelessWidget {
   const _WeeklyCard({
     required this.nickname,
@@ -1391,6 +1577,142 @@ class _WeeklyCard extends StatelessWidget {
               ),
       ),
     );
+  }
+}
+
+class _OfflineCurriculumPackCard extends ConsumerStatefulWidget {
+  const _OfflineCurriculumPackCard();
+
+  @override
+  ConsumerState<_OfflineCurriculumPackCard> createState() =>
+      _OfflineCurriculumPackCardState();
+}
+
+class _OfflineCurriculumPackCardState
+    extends ConsumerState<_OfflineCurriculumPackCard> {
+  static const _langs = <(String code, String label, int mb)>[
+    ('en', 'English Stories & Phonics', 12),
+    ('sw', 'Kiswahili Stories & Phonics', 11),
+    ('fr', 'Français Stories & Phonics', 11),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final store = ref.watch(offlineStoreProvider);
+    final libCount = ref.watch(libraryProvider).maybeWhen(
+          data: (repo) => repo.all.length,
+          orElse: () => 0,
+        );
+
+    return Card(
+      key: const ValueKey('offline-pack-card'),
+      margin: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '📦 Offline Story & Lesson Packs ($libCount items cached)',
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: WatotoColors.deep,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Keep language packs pinned locally for flights and low-connectivity trips.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (code, label, mb) in _langs)
+                  FilterChip(
+                    selected: store.getCustomSetting('offline_pack_${code}_v1') == '1',
+                    label: Text('$label · ${mb}MB'),
+                    onSelected: (next) async {
+                      await store.setCustomSetting(
+                        'offline_pack_${code}_v1',
+                        next ? '1' : '0',
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MicroSkillDiagnosticsCard extends ConsumerWidget {
+  const _MicroSkillDiagnosticsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(offlineStoreProvider);
+    final child = ref.watch(activeChildProvider) ??
+        (store.children.isNotEmpty ? store.children.first : null);
+    if (child == null) return const SizedBox.shrink();
+
+    return ref.watch(libraryProvider).maybeWhen(
+          data: (repo) {
+            final stats = computeMicroSkillDiagnostics(
+              items: repo.all,
+              records: store.reviewRecords(child.id),
+            );
+            if (stats.isEmpty) return const SizedBox.shrink();
+            return Card(
+              key: const ValueKey('micro-skill-card'),
+              margin: const EdgeInsets.only(top: 6, bottom: 6),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '🎯 Micro-Skill Diagnostics · ${child.nickname}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: WatotoColors.deep,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final s in stats)
+                          Chip(
+                            backgroundColor: s.needsFocus
+                                ? WatotoColors.berry.withValues(alpha: 0.14)
+                                : WatotoColors.leaf.withValues(alpha: 0.14),
+                            label: Text(
+                              s.needsFocus
+                                  ? '${s.label}: ${s.accuracyPct}% (Focus)'
+                                  : '${s.label}: ${s.accuracyPct}%',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+          orElse: () => const SizedBox.shrink(),
+        );
   }
 }
 

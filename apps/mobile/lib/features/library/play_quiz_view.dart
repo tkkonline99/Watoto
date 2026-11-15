@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ import 'option_photos.dart';
 import 'play_celebration.dart';
 import 'play_shared.dart';
 import 'play_stages.dart';
+import 'procedural_questions.dart';
 import 'quiz_review.dart';
 import 'visual_stage.dart';
 
@@ -47,11 +49,17 @@ class QuizViewState extends ConsumerState<QuizView> {
 
   /// The questions actually played, already localized.
   ///
+  /// Per-run seed so question order and option positions vary on every
+  /// login/play while staying fixed during a single quiz attempt.
+  late final int _runSeed =
+      DateTime.now().microsecondsSinceEpoch ^ identityHashCode(this);
+
   /// Resolved once per run: rebuilding it mid-quiz could change the question
   /// under a child's finger. This used to top short quizzes up with borrowed
   /// recap questions; every quiz is now authored to its tier's depth, so it
   /// only localizes what the quiz already asks (see quiz_review.dart).
   List<LibQuestion>? _questionsCache;
+  List<int> _origQuestionIndices = const [];
 
   List<LibQuestion> get _questions {
     final cached = _questionsCache;
@@ -62,12 +70,47 @@ class QuizViewState extends ConsumerState<QuizView> {
       i18n: i18n,
       lang: ref.read(localeProvider).languageCode,
     );
+    final shuffled = _shuffleQuestions(built);
     // Freeze it only once the overlay is really loaded. Caching the list built
     // from a null overlay is what kept a French child's first quiz of the
     // session in English for its whole run — `build` watches the bundle and
     // rebuilds when it lands, but the cache meant the rebuild changed nothing.
-    if (i18n != null) _questionsCache = built;
-    return built;
+    if (i18n != null) _questionsCache = shuffled;
+    return shuffled;
+  }
+
+  List<LibQuestion> _shuffleQuestions(List<LibQuestion> built) {
+    final lang = ref.read(localeProvider).languageCode;
+    final order = List<int>.generate(built.length, (i) => i);
+    order.shuffle(math.Random(_runSeed));
+    _origQuestionIndices = order;
+    return [
+      for (final origIdx in order)
+        _shuffleOptions(
+          proceduralizeQuestion(
+            built[origIdx],
+            seed: _runSeed ^ (origIdx + 17),
+            lang: lang,
+          ),
+          _runSeed ^ (origIdx + 1),
+        ),
+    ];
+  }
+
+  static LibQuestion _shuffleOptions(LibQuestion q, int seed) {
+    if (q.options.length < 2 || q.answer < 0 || q.answer >= q.options.length) {
+      return q;
+    }
+    final optOrder = List<int>.generate(q.options.length, (i) => i);
+    optOrder.shuffle(math.Random(seed));
+    return LibQuestion(
+      prompt: q.prompt,
+      options: [for (final i in optOrder) q.options[i]],
+      answer: optOrder.indexOf(q.answer),
+      correctFeedback: q.correctFeedback,
+      retryFeedback: q.retryFeedback,
+      visual: q.visual,
+    );
   }
 
   /// Pending move to the next question once the praise has been heard.
@@ -91,11 +134,14 @@ class QuizViewState extends ConsumerState<QuizView> {
     // on a cold start is a frame *before* the bundle has finished loading.
     await ref.read(contentI18nProvider.future);
     if (!mounted) return;
+    final origQ = _origQuestionIndices.length > _q
+        ? _origQuestionIndices[_q]
+        : _q;
     unawaited(ref.read(narrationProvider.notifier).speak(
           _questions[_q].prompt,
           lang,
           style: SpeakStyle.lesson,
-          audioKey: '${widget.item.id}.questions.$_q.prompt',
+          audioKey: '${widget.item.id}.questions.$origQ.prompt',
         ));
   }
 
@@ -129,8 +175,11 @@ class QuizViewState extends ConsumerState<QuizView> {
     final lang = ref.read(localeProvider).languageCode;
     final l10n = AppLocalizations.of(context);
     if (index == question.answer) {
+      final origQ = _origQuestionIndices.length > _q
+          ? _origQuestionIndices[_q]
+          : _q;
       _answers.add({
-        'questionId': '${widget.item.id}.q$_q',
+        'questionId': '${widget.item.id}.q$origQ',
         'selectedIndex': index,
       });
       if (!_wrongThisQ) _firstTryCorrect++;
@@ -225,6 +274,14 @@ class QuizViewState extends ConsumerState<QuizView> {
   /// Read from the English source rather than the localized copy: a French
   /// build shows "deux", which parses as nothing, and the scene would fall
   /// back to a default count that is simply wrong.
+  int? _countFromQuestion(LibQuestion question, int origIndex) {
+    if (question.answer >= 0 && question.answer < question.options.length) {
+      final n = int.tryParse(question.options[question.answer].label.trim());
+      if (n != null && n > 0 && n <= 20) return n;
+    }
+    return _countFromAnswer(origIndex);
+  }
+
   int? _countFromAnswer(int index) {
     final source = widget.item.questions;
     if (index < 0 || index >= source.length) return null;
@@ -248,6 +305,9 @@ class QuizViewState extends ConsumerState<QuizView> {
       );
     }
     final question = _questions[_q];
+    final origQ = _origQuestionIndices.length > _q
+        ? _origQuestionIndices[_q]
+        : _q;
     return Scaffold(
       appBar: playAppBar(
         context,
@@ -276,7 +336,7 @@ class QuizViewState extends ConsumerState<QuizView> {
               // many balls?" while the answers were 1, 2 and 3 — a child who
               // counted the picture was being told the wrong thing, which is
               // the same fault as the tin of food wearing a different hat.
-              count: _countFromAnswer(_q),
+              count: _countFromQuestion(question, origQ),
               text: question.prompt,
             ),
           ),
@@ -297,7 +357,7 @@ class QuizViewState extends ConsumerState<QuizView> {
                   // to four answers under a 300dp stage.
                   child: Semantics(
                     button: true,
-                    label: loc.optionLabel(_q, i),
+                    label: question.options[i].label,
                     child: InkWell(
                       onTap: () => _pick(i),
                       borderRadius: BorderRadius.circular(22),
@@ -315,23 +375,21 @@ class QuizViewState extends ConsumerState<QuizView> {
                           decoration: answerCardDecoration(),
                           child: Row(
                             children: [
-                              // Illustrate one-word answers ("Ball" → ⚽)
-                              // from the English source label.
-                              if (question.options[i].label
-                                      .trim()
-                                      .toLowerCase()
-                                  case final word
-                                      when lexiconLookup(word) != null) ...[
+                              // Illustrate concrete answers ("Ball" → ⚽, "The dog" → 🐶)
+                              // from the English source label (skipping reading-decoding quizzes).
+                              if (_quizOptionPicture(question.options[i].label)
+                                      case final pic?
+                                  when !widget.item.reading) ...[
                                 AnswerPictureDisc(
-                                  glyph: lexiconLookup(word)!.emoji,
-                                  photoAsset: optionPhotoAsset(word),
+                                  glyph: pic.glyph,
+                                  photoAsset: pic.photo,
                                   size: 44,
                                 ),
                                 const SizedBox(width: 14),
                               ],
                               Expanded(
                                 child: Text(
-                                  loc.optionLabel(_q, i),
+                                  question.options[i].label,
                                   style: answerLabelStyle,
                                 ),
                               ),
@@ -375,4 +433,27 @@ class QuizViewState extends ConsumerState<QuizView> {
       ),
     );
   }
+}
+
+({String glyph, String? photo})? _quizOptionPicture(String label) {
+  final exact = label.trim().toLowerCase();
+  final exactEntry = lexiconLookup(exact);
+  if (exactEntry != null) {
+    return (glyph: exactEntry.emoji, photo: optionPhotoAsset(exact));
+  }
+  final entry = lexiconEntryFor(label);
+  if (entry == null || entry.category == lexDigitCategory) return null;
+  // Find matching word in label for optional real photograph lookup.
+  String? matchedWord;
+  for (final m in RegExp(r'[a-z]+', caseSensitive: false).allMatches(exact)) {
+    final w = m.group(0)!;
+    if (lexiconLookup(w)?.emoji == entry.emoji) {
+      matchedWord = w;
+      break;
+    }
+  }
+  return (
+    glyph: entry.emoji,
+    photo: matchedWord != null ? optionPhotoAsset(matchedWord) : null,
+  );
 }

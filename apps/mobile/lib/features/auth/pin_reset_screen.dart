@@ -43,7 +43,7 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
     final store = ref.read(offlineStoreProvider);
     final pin = _pin.text.trim();
     final confirm = _confirm.text.trim();
-    if (pin.length < 4 || pin.length > 6) {
+    if (pin.length != 4) {
       setState(() => _error = l10n.pinLengthHint);
       return;
     }
@@ -168,7 +168,7 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
                     keyboardType: TextInputType.number,
                     obscureText: true,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    maxLength: 6,
+                    maxLength: 4,
                     decoration: accountFieldDecoration(l10n.newPinLabel, null),
                   ),
                   const SizedBox(height: 12),
@@ -177,7 +177,7 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
                     keyboardType: TextInputType.number,
                     obscureText: true,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    maxLength: 6,
+                    maxLength: 4,
                     decoration:
                         accountFieldDecoration(l10n.confirmPinLabel, null),
                   ),

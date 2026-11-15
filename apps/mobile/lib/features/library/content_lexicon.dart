@@ -136,7 +136,7 @@ const Map<String, LexEntry> lexicon = {
   'rain': LexEntry('🌧️', _nature), 'cloud': LexEntry('☁️', _nature),
   'snow': LexEntry('❄️', _nature), 'ice': LexEntry('🧊', _nature),
   'water': LexEntry('💧', _nature), 'fire': LexEntry('🔥', _nature),
-  'rock': LexEntry('🪨', _nature), 'mountain': LexEntry('⛰️', _nature),
+  'rock': LexEntry('🪨', _nature), 'stone': LexEntry('🪨', _nature), 'stones': LexEntry('🪨', _nature), 'mountain': LexEntry('⛰️', _nature),
   'river': LexEntry('🏞️', _nature), 'ocean': LexEntry('🌊', _nature),
   'earth': LexEntry('🌍', _nature), 'plant': LexEntry('🪴', _nature),
   'seed': LexEntry('🌱', _nature), 'rainbow': LexEntry('🌈', _nature),
@@ -413,11 +413,15 @@ class ChoicePlan {
   final int targetIndex;
 }
 
-/// Stable hash so a step's distractors don't change between visits.
-int _seed(String itemId, int step) {
+/// Stable hash so a step's distractors stay deterministic by default, or vary
+/// per run when [sessionSeed] is provided.
+int _seed(String itemId, int step, [int? sessionSeed]) {
   var h = step + 1;
   for (final c in itemId.codeUnits) {
     h = (h * 31 + c) & 0x7fffffff;
+  }
+  if (sessionSeed != null) {
+    h = _next((h ^ sessionSeed) & 0x7fffffff);
   }
   return h;
 }
@@ -429,7 +433,12 @@ int _next(int s) => (s * 1103515245 + 12345) & 0x7fffffff;
 /// choice-eligible word after the directive verb (objects beat digits, so
 /// "tap the two dogs" targets the dog); distractors come from the same
 /// category so the choice is a fair look-alike question.
-ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
+ChoicePlan? choicePlanFor(
+  String itemId,
+  int step,
+  String narration, {
+  int? sessionSeed,
+}) {
   final clause = _directive.firstMatch(narration)?.group(1);
   if (clause == null) return null;
   final lower = clause.toLowerCase();
@@ -455,7 +464,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
   // under further down.
   if (_asksForExplanation.hasMatch(lower.replaceAll(_quotedSpan, ' '))) {
     if (_scanForTarget(clause) != null) return null;
-    return _oppositePlan(itemId, step, lower);
+    return _oppositePlan(itemId, step, lower, sessionSeed: sessionSeed);
   }
 
   // "Tap 'cap'" — reading steps quote the word itself: stage it as tappable
@@ -469,7 +478,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
           : null);
   if (quoted != null) {
     final word = quoted.group(1)!.toLowerCase();
-    return _wordPlan(itemId, step, word, narration);
+    return _wordPlan(itemId, step, word, narration, sessionSeed: sessionSeed);
   }
 
   // "Tap the letter A" / "Tap the capital T" / "Tap the little b" — stage
@@ -481,10 +490,22 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
     final kind = lm.group(1)!;
     final c = lm.group(2)!;
     if (kind == 'little' || kind == 'lowercase') {
-      return _casePlan(itemId, step, target: c, otherCase: c.toUpperCase());
+      return _casePlan(
+        itemId,
+        step,
+        target: c,
+        otherCase: c.toUpperCase(),
+        sessionSeed: sessionSeed,
+      );
     }
     if (kind == 'capital') {
-      return _casePlan(itemId, step, target: c.toUpperCase(), otherCase: c);
+      return _casePlan(
+        itemId,
+        step,
+        target: c.toUpperCase(),
+        otherCase: c,
+        sessionSeed: sessionSeed,
+      );
     }
     return _symbolPlan(
       itemId,
@@ -492,6 +513,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
       target: c.toUpperCase(),
       pool: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
       wordFor: (s) => 'letter $s',
+      sessionSeed: sessionSeed,
     );
   }
 
@@ -504,6 +526,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
       target: punct,
       pool: _punctuation.keys.toList(),
       wordFor: (s) => _punctuation[s]!,
+      sessionSeed: sessionSeed,
     );
   }
 
@@ -527,7 +550,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
 
   // "Tap the SMALL one" / "Tap what goes DOWN" — stage the opposite pair.
   if (target == null) {
-    final opp = _oppositePlan(itemId, step, lower);
+    final opp = _oppositePlan(itemId, step, lower, sessionSeed: sessionSeed);
     if (opp != null) return opp;
   }
 
@@ -563,6 +586,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
           target: keycaps[n - 1],
           pool: keycaps,
           wordFor: (s) => 'number ${keycaps.indexOf(s) + 1}',
+          sessionSeed: sessionSeed,
         );
       }
       final others = <String>[];
@@ -581,7 +605,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
         fill++;
         if (!others.contains('$fill')) others.add('$fill');
       }
-      var s = _seed(itemId, step);
+      var s = _seed(itemId, step, sessionSeed);
       s = _next(s);
       final ti = s % 3;
       final opts = [
@@ -602,7 +626,7 @@ ChoicePlan? choicePlanFor(String itemId, int step, String narration) {
   if (pool.length < 2) pool = _distractorPool(targetEntry, null);
   if (pool.length < 2) return null;
 
-  var s = _seed(itemId, step);
+  var s = _seed(itemId, step, sessionSeed);
   final distractors = <ChoiceOption>[];
   while (distractors.length < 2 && pool.isNotEmpty) {
     s = _next(s);
@@ -732,7 +756,12 @@ const _opposites = [
   ('up', '⬆️', 'down', '⬇️'),
 ];
 
-ChoicePlan? _oppositePlan(String itemId, int step, String lowerClause) {
+ChoicePlan? _oppositePlan(
+  String itemId,
+  int step,
+  String lowerClause, {
+  int? sessionSeed,
+}) {
   final m = RegExp(
     r'\b(?:the|a)\s+(?:\w+\s+)?(big(?:ger|gest)?|small(?:er|est)?|hot|cold|fast(?:er|est)?|slow(?:er|est)?)\b|what goes (up|down)',
   ).firstMatch(lowerClause);
@@ -749,10 +778,22 @@ ChoicePlan? _oppositePlan(String itemId, int step, String lowerClause) {
       : word;
   for (final (a, ae, b, be) in _opposites) {
     if (base == a) {
-      return _pairPlan(itemId, step, ChoiceOption(a, ae), ChoiceOption(b, be));
+      return _pairPlan(
+        itemId,
+        step,
+        ChoiceOption(a, ae),
+        ChoiceOption(b, be),
+        sessionSeed: sessionSeed,
+      );
     }
     if (base == b) {
-      return _pairPlan(itemId, step, ChoiceOption(b, be), ChoiceOption(a, ae));
+      return _pairPlan(
+        itemId,
+        step,
+        ChoiceOption(b, be),
+        ChoiceOption(a, ae),
+        sessionSeed: sessionSeed,
+      );
     }
   }
   return null;
@@ -763,9 +804,10 @@ ChoicePlan _pairPlan(
   String itemId,
   int step,
   ChoiceOption target,
-  ChoiceOption other,
-) {
-  var s = _seed(itemId, step);
+  ChoiceOption other, {
+  int? sessionSeed,
+}) {
+  var s = _seed(itemId, step, sessionSeed);
   s = _next(s);
   final ti = s % 2;
   return ChoicePlan(ti == 0 ? [target, other] : [other, target], ti);
@@ -778,13 +820,14 @@ ChoicePlan _casePlan(
   int step, {
   required String target,
   required String otherCase,
+  int? sessionSeed,
 }) {
   final isUpper = target != target.toLowerCase();
   final pool = 'abcdefghijklmnopqrstuvwxyz'
       .split('')
       .where((c) => c != target.toLowerCase())
       .toList();
-  var s = _seed(itemId, step);
+  var s = _seed(itemId, step, sessionSeed);
   s = _next(s);
   var third = pool[s % pool.length];
   if (isUpper) third = third.toUpperCase();
@@ -812,7 +855,13 @@ final _quotedWord = RegExp(r"'([A-Za-z]{2,})'(?![A-Za-z])");
 /// distractors. Prefers the step's other quoted words (the contrast the
 /// narration is actually teaching), then a silent-e toggle, then seeded
 /// vowel swaps.
-ChoicePlan _wordPlan(String itemId, int step, String word, String narration) {
+ChoicePlan _wordPlan(
+  String itemId,
+  int step,
+  String word,
+  String narration, {
+  int? sessionSeed,
+}) {
   final distractors = <String>[];
   void add(String w) {
     final c = w.toLowerCase();
@@ -827,7 +876,7 @@ ChoicePlan _wordPlan(String itemId, int step, String word, String narration) {
   // Silent-e toggle: cap ↔ cape.
   add(word.endsWith('e') ? word.substring(0, word.length - 1) : '${word}e');
   // Seeded vowel swaps on the first vowel: cap → cop / cup…
-  var s = _seed(itemId, step);
+  var s = _seed(itemId, step, sessionSeed);
   final vi = word.split('').indexWhere(_vowels.contains);
   if (vi >= 0) {
     for (var i = 0; i < _vowels.length && distractors.length < 4; i++) {
@@ -855,9 +904,10 @@ ChoicePlan _symbolPlan(
   required String target,
   required List<String> pool,
   required String Function(String) wordFor,
+  int? sessionSeed,
 }) {
   final rest = pool.where((c) => c != target).toList();
-  var s = _seed(itemId, step);
+  var s = _seed(itemId, step, sessionSeed);
   final options = <ChoiceOption>[];
   while (options.length < 2 && rest.isNotEmpty) {
     s = _next(s);

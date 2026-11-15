@@ -6,6 +6,7 @@ import '../core/offline/offline_providers.dart';
 import '../core/widgets/watoto_status_views.dart';
 import '../features/auth/account_screen.dart';
 import '../features/auth/change_credentials_screen.dart';
+import '../features/auth/credits_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/password_reset_screen.dart';
 import '../features/auth/paywall_screen.dart';
@@ -15,10 +16,15 @@ import '../features/curriculum/curriculum_screen.dart';
 import '../features/curriculum/subject_detail_screen.dart';
 import '../features/gamification/avatar_shop_screen.dart';
 import '../features/gamification/certificate_screen.dart';
+import '../features/gamification/coplay_duel_screen.dart';
+import '../features/gamification/creative_sandbox_screen.dart';
+import '../features/gamification/savanna_habitat_screen.dart';
 import '../features/legal/legal_doc_screen.dart';
 import '../features/library/library_play_screen.dart';
 import '../features/onboarding/language_select_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import '../features/onboarding/placement_warmup_screen.dart';
+import '../features/parent/classroom_mode_screen.dart';
 import '../features/parent/guides_screen.dart';
 import '../features/parent/parent_dashboard_screen.dart';
 import '../features/parent/parent_zone_gate_screen.dart';
@@ -105,6 +111,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // password or delete the family outright.
       if (loc.startsWith('/parent') ||
           loc == '/paywall' ||
+          loc == '/credits' ||
           loc.startsWith('/account')) {
         if (loc == '/parent/unlock') return null;
         // Being logged in is not enough; the grown-up proves it at the gate,
@@ -169,6 +176,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const LegalDocScreen(doc: LegalDoc.terms),
       ),
       GoRoute(path: '/paywall', builder: (c, s) => const PaywallScreen()),
+      GoRoute(path: '/credits', builder: (c, s) => const CreditsScreen()),
       GoRoute(path: '/rest', builder: (c, s) => const RestScreen()),
       GoRoute(path: '/shop', builder: (c, s) => const AvatarShopScreen()),
       GoRoute(
@@ -201,6 +209,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => LibraryPlayScreen(id: s.pathParameters['id']!),
       ),
       GoRoute(path: '/stories', builder: (c, s) => const StoryLibraryScreen()),
+      GoRoute(
+        path: '/sandbox',
+        builder: (c, s) => const CreativeSandboxScreen(),
+      ),
+      GoRoute(
+        path: '/placement',
+        builder: (c, s) => const PlacementWarmupScreen(),
+      ),
+      GoRoute(
+        path: '/coplay',
+        builder: (c, s) => const CoPlayDuelScreen(),
+      ),
+      GoRoute(
+        path: '/habitat',
+        builder: (c, s) => const SavannaHabitatScreen(),
+      ),
+      GoRoute(
+        path: '/classroom',
+        builder: (c, s) => const ClassroomModeScreen(),
+      ),
     ],
   );
 });

@@ -7,17 +7,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio/narration.dart';
+import '../../core/audio/read_aloud_check.dart';
 import '../../core/audio/sound_effects.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../core/widgets/stages/question_scaffold.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'animated_story_scene.dart';
 import 'content_lexicon.dart';
 import 'library_models.dart';
 import 'play_celebration.dart';
 import 'play_shared.dart';
 import 'press_scenes.dart';
+
+/// Picks expressive character/dialogue narration inflection when a story page
+/// contains quoted speech or exclamation, while keeping bedtime mode gentle.
+SpeakStyle storyPageSpeakStyle(String narration, {required bool bedtimeMode}) {
+  if (bedtimeMode) return SpeakStyle.gentle;
+  if (narration.contains('"') ||
+      narration.contains('“') ||
+      narration.contains('!')) {
+    return SpeakStyle.cheer;
+  }
+  return SpeakStyle.lesson;
+}
 
 class StoryView extends ConsumerStatefulWidget {
   const StoryView({super.key, required this.item});
@@ -41,7 +55,10 @@ class StoryViewState extends ConsumerState<StoryView> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _speakPage());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ref.read(soundEffectsProvider).ambientChime());
+      _speakPage();
+    });
   }
 
   /// Does this page's own narration promise the child a touch?
@@ -87,11 +104,12 @@ class StoryViewState extends ConsumerState<StoryView> {
     final loc = await awaitLocalizedItem(ref, widget.item);
     if (!mounted) return;
     final bedtime = ref.read(bedtimeModeProvider);
+    final text = loc.pageNarration(_page);
     unawaited(
       ref.read(narrationProvider.notifier).speak(
-            loc.pageNarration(_page),
+            text,
             lang,
-            style: bedtime ? SpeakStyle.gentle : SpeakStyle.lesson,
+            style: storyPageSpeakStyle(text, bedtimeMode: bedtime),
             audioKey: '${widget.item.id}.pages.$_page.narration',
           ),
     );
@@ -185,10 +203,14 @@ class StoryViewState extends ConsumerState<StoryView> {
                   illustrationFor(page.narration) ?? '📖',
                 ),
               )
-            : storyPageArt(
-                widget.item,
-                page,
-                illustrationFor(page.narration) ?? '📖',
+            : AnimatedStoryScene(
+                theme: storySceneThemeFor(page.illustration, page.narration),
+                onTap: () => ref.read(soundEffectsProvider).tap(),
+                child: storyPageArt(
+                  widget.item,
+                  page,
+                  illustrationFor(page.narration) ?? '📖',
+                ),
               ),
         stageInteractive: _invitesPress,
         stageBanner: _invitesPress
@@ -210,6 +232,8 @@ class StoryViewState extends ConsumerState<StoryView> {
             ),
             const SizedBox(height: 4),
             ReplayNarrationButton(onReplay: _speakPage),
+            const SizedBox(height: 4),
+            ReadAloudPracticeBar(sentence: loc.pageNarration(_page)),
           ],
         ),
         response: Row(

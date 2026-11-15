@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/entitlements.dart';
+import '../gamification/daily_challenge.dart';
 import '../library/completion.dart';
 import '../library/content_i18n.dart';
 import '../library/library_models.dart';
@@ -56,6 +58,53 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final lang = ref.watch(localeProvider).languageCode;
+    final child = ref.watch(activeChildProvider);
+    final store = ref.watch(offlineStoreProvider);
+    if (child != null) {
+      final allowedStage = stageForChild(child, store).stage;
+      if (widget.stage != allowedStage) {
+        return Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+            ),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🦒', style: TextStyle(fontSize: 48)),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'For a Different Age Group',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Baloo2',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: WatotoColors.deep,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'This subject is outside your profile’s age stage.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => context.go('/'),
+                    child: const Text('Back to My Subjects'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+    }
     final repo = ref.watch(libraryProvider).asData?.value;
     final i18n = ref.watch(contentI18nProvider).asData?.value;
     final entitlement = ref.watch(entitlementProvider);

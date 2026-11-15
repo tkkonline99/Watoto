@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,12 +16,15 @@ import '../../core/widgets/stages/stage_scenes.dart';
 import '../../core/widgets/watoto_status_views.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/entitlements.dart';
+import '../auth/play_credits.dart';
 import '../gamification/reward_outcome.dart';
 import 'circuit_figures.dart';
 import 'content_lexicon.dart';
 import 'library_models.dart';
 import 'lesson_recap.dart';
 import 'library_repository.dart';
+import 'math_manipulatives.dart';
+import 'phonics_blender.dart';
 import 'step_motion.dart';
 import 'step_play.dart';
 import 'play_celebration.dart';
@@ -110,12 +114,115 @@ class LibraryPlayScreen extends ConsumerWidget {
         // the previous view's State, so the child would land on the finished
         // lesson's celebration instead of the new activity.
         final key = ValueKey('play-${item.id}');
-        return switch (item.type) {
-          LibraryType.lesson => _LessonView(key: key, item: item),
-          LibraryType.quiz => QuizView(key: key, item: item),
-          LibraryType.story => StoryView(key: key, item: item),
-        };
+        return _PlayAllowanceGate(
+          key: key,
+          item: item,
+          isSubscribed: entitlement.isPremium,
+          child: switch (item.type) {
+            LibraryType.lesson => _LessonView(key: key, item: item),
+            LibraryType.quiz => QuizView(key: key, item: item),
+            LibraryType.story => StoryView(key: key, item: item),
+          },
+        );
       },
+    );
+  }
+}
+
+class _PlayAllowanceGate extends ConsumerStatefulWidget {
+  const _PlayAllowanceGate({
+    super.key,
+    required this.item,
+    required this.isSubscribed,
+    required this.child,
+  });
+
+  final LibraryItem item;
+  final bool isSubscribed;
+  final Widget child;
+
+  @override
+  ConsumerState<_PlayAllowanceGate> createState() => _PlayAllowanceGateState();
+}
+
+class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
+  late final bool _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isSubscribed) {
+      _allowed = true;
+      return;
+    }
+    final store = ref.read(offlineStoreProvider);
+    _allowed = store.canPlayActivity();
+    if (_allowed) {
+      Future.microtask(
+        () => ref.read(playCreditsProvider.notifier).consumeForActivity(),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_allowed) return widget.child;
+
+    final creditsState = ref.watch(playCreditsProvider);
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => context.pop(),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('🎟️', style: TextStyle(fontSize: 52)),
+              const SizedBox(height: 12),
+              const Text(
+                'Daily Play Limit Reached',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: WatotoColors.deep,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'You have played ${creditsState.playsUsedToday} of ${creditsState.dailyLimit} free games today. Ask a grown-up for Play Credits to keep playing!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 15, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () => context.go(
+                  gateWithReturn('/credits', '/play/${widget.item.id}'),
+                ),
+                child: const Text('Get Play Credits (Ask a Grown-Up)'),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonal(
+                onPressed: () => context.go(
+                  gateWithReturn('/paywall', '/play/${widget.item.id}'),
+                ),
+                child: const Text('Unlimited Monthly Plan (Ask a Grown-Up)'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => context.go('/'),
+                child: const Text('Back to Home'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -136,6 +243,11 @@ class _LessonViewState extends ConsumerState<_LessonView> {
   int _combo = 0; // consecutive correct steps — dopamine loop
   int _mistakes = 0; // wrong picks across the run — rates the finish
   int? _shownAnswer; // digit they just got right (for workspace)
+
+  /// Per-play seed so distractors and option order vary across logins/plays
+  /// while staying stable within a single step.
+  late final int _runSeed =
+      DateTime.now().microsecondsSinceEpoch ^ identityHashCode(this);
 
   /// The end-of-lesson recap, built from this lesson's own content. Empty for
   /// pre-reader lessons, for lessons that teach no crisp checkable fact, and —
@@ -374,7 +486,12 @@ class _LessonViewState extends ConsumerState<_LessonView> {
     final narrationEn = step.narration;
     final choice = switch (plan.mechanic) {
       // "Tap the ball" → the lexicon stages the ball among look-alikes.
-      StepMechanic.tap => choicePlanFor(widget.item.id, _step, narrationEn),
+      StepMechanic.tap => choicePlanFor(
+          widget.item.id,
+          _step,
+          narrationEn,
+          sessionSeed: _runSeed,
+        ),
       // A comprehension check ("Partial products = ?") is a choice too: the
       // child picks, and is told right or wrong. Options come from the
       // localized content, not the English baked into the plan — the order is
@@ -385,12 +502,13 @@ class _LessonViewState extends ConsumerState<_LessonView> {
       // emoji for answers that are a concrete thing. The caption stays the
       // localized text; only the artwork comes from the figure id, which is
       // why the id is language-neutral.
-      StepMechanic.multiChoice when plan.choices.length > 1 => ChoicePlan(
+      StepMechanic.multiChoice when plan.choices.length > 1 => _shuffledChoices(
           [
             for (final (i, c) in loc.stepChoices(_step).indexed)
               _option(c, i < plan.figures.length ? plan.figures[i] : ''),
           ],
           plan.choiceIndex,
+          _runSeed ^ _step,
         ),
       _ => null,
     };
@@ -447,8 +565,11 @@ class _LessonViewState extends ConsumerState<_LessonView> {
     // parts whose art is still a brief, printed inside the striped
     // placeholder. Authored in English, it was doing both in every language.
     final visual = loc.stepVisual(_step);
-    final stageRepeatsResponse = choice != null ||
-        (stageShowsEmoji(plan.mechanic) && visual is TokenVisual);
+    final choiceHasPictures = choice != null &&
+        choice.options.any((o) => o.isPictorial || o.figure != null);
+    final stageRepeatsResponse =
+        (choiceHasPictures && visual is! SlotVisual && visual is! SceneVisual) ||
+            (stageShowsEmoji(plan.mechanic) && visual is TokenVisual);
 
     final Widget stageContent;
     if (stageOwnsCanvas(plan.mechanic)) {
@@ -520,6 +641,7 @@ class _LessonViewState extends ConsumerState<_LessonView> {
             ? null
             : visual?.alt,
         prompt: loc.stepNarration(_step),
+        subPrompt: !stageShowsPrompt(plan.mechanic) ? stepPrompt : null,
         response: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -552,31 +674,125 @@ class _LessonViewState extends ConsumerState<_LessonView> {
             ),
           ],
         ),
-        assist: _Assist(
-          item: widget.item,
-          hint: stepPrompt != null &&
-                  !_interacted &&
-                  !stageShowsPrompt(plan.mechanic)
-              ? stepPrompt
-              : null,
-          // §26.5. `real-world` is the authored action for a step that happens
-          // away from the screen — 103 of them — so the chip is driven by the
-          // content rather than guessed from the wording.
-          grownUpNeeded: step.action == 'real-world',
+        assist: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.item.reading)
+              if (RegExp(r"'([A-Za-z]{2,5})'").firstMatch(narrationEn)?.group(1)
+                  case final blendWord?) ...[
+                OutlinedButton.icon(
+                  onPressed: () {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (_) => Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                        child: PhonicsBlender(word: blendWord),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.extension_rounded),
+                  label: Text('Sound out "$blendWord"'),
+                ),
+                const SizedBox(height: 8),
+              ],
+            if (_mathToolFor(
+                  widget.item.subject,
+                  narrationEn,
+                  onSolved: () {
+                    ref.read(soundEffectsProvider).correct();
+                    Navigator.of(context).pop();
+                  },
+                )
+                case final tool?) ...[
+              OutlinedButton.icon(
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (_) => Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      child: tool,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.calculate_rounded),
+                label: const Text('Explore with Math Tool'),
+              ),
+              const SizedBox(height: 8),
+            ],
+            _Assist(
+              item: widget.item,
+              // §26.5. `real-world` is the authored action for a step that happens
+              // away from the screen — 103 of them — so the chip is driven by the
+              // content rather than guessed from the wording.
+              grownUpNeeded: step.action == 'real-world',
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Part 6 — what to do next, never a scold (§26.2). Carries the planner's
-/// hint when the stage does not print it itself, and the co-play tip for the
-/// bands where a grown-up is the primary user.
+Widget? _mathToolFor(
+  String subject,
+  String narration, {
+  VoidCallback? onSolved,
+}) {
+  if (!subject.toLowerCase().contains('math')) return null;
+  final lower = narration.toLowerCase();
+  if (RegExp(r'\b(fraction|half|quarter|third)\b').hasMatch(lower)) {
+    final frac = RegExp(r'\b([1-3])\s*/\s*([2-6])\b').firstMatch(lower);
+    final num = frac != null ? int.tryParse(frac.group(1)!) : null;
+    final den = frac != null ? int.tryParse(frac.group(2)!) : null;
+    return FractionPieManipulative(
+      denominator: den ?? 4,
+      initialShaded: num != null ? 0 : 1,
+      targetShaded: num,
+      onSolved: onSolved,
+    );
+  }
+  if (RegExp(r"\b(clock|o'clock|hour|minute|time)\b").hasMatch(lower)) {
+    final clockMatch = RegExp(r'\b(1[0-2]|[1-9]):(00|15|30|45)\b').firstMatch(lower);
+    return ClockHandManipulative(
+      targetHour: clockMatch != null ? int.tryParse(clockMatch.group(1)!) : null,
+      targetMinute: clockMatch != null ? int.tryParse(clockMatch.group(2)!) : null,
+      onSolved: onSolved,
+    );
+  }
+  if (RegExp(r'\b(tens|ones|place value)\b').hasMatch(lower)) {
+    final valMatch = RegExp(r'\b([1-9][0-9])\b').firstMatch(lower);
+    return BaseTenBlocksManipulative(
+      targetValue: valMatch != null ? int.tryParse(valMatch.group(1)!) : null,
+      onSolved: onSolved,
+    );
+  }
+  return null;
+}
+
+ChoicePlan _shuffledChoices(
+  List<ChoiceOption> options,
+  int targetIndex,
+  int seed,
+) {
+  if (options.length < 2 || targetIndex < 0 || targetIndex >= options.length) {
+    return ChoicePlan(options, targetIndex);
+  }
+  final order = List<int>.generate(options.length, (i) => i);
+  order.shuffle(math.Random(seed));
+  return ChoicePlan(
+    [for (final i in order) options[i]],
+    order.indexOf(targetIndex),
+  );
+}
+
+/// Part 6 — what to do next, never a scold (§26.2). Carries the co-play tip
+/// for the bands where a grown-up is the primary user, and the real-world chip.
 class _Assist extends StatelessWidget {
-  const _Assist({required this.item, this.hint, this.grownUpNeeded = false});
+  const _Assist({required this.item, this.grownUpNeeded = false});
 
   final LibraryItem item;
-  final String? hint;
 
   /// The step happens away from the screen, so a grown-up has to be there.
   final bool grownUpNeeded;
@@ -606,7 +822,6 @@ class _Assist extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
-        if (hint case final h?) Text(h, textAlign: TextAlign.center),
         CoPlayTip(item: item),
       ],
     );

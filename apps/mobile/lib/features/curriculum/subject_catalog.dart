@@ -55,6 +55,12 @@ const subjectCatalog = <SubjectCategory>[
   SubjectCategory(key: 'tech', englishLabel: 'Technology & Logic', emoji: '🤖'),
 ];
 
+/// Returns only the subjects from [subjectCatalog] that belong to [stage].
+List<SubjectCategory> subjectsForStage(CurriculumStage stage) => [
+  for (final subject in subjectCatalog)
+    if (subject.topicNamesFor(stage).isNotEmpty) subject,
+];
+
 /// Which home subject holds each curriculum topic, by [SubjectCategory.key].
 ///
 /// Explicit rather than derived from the names: the keywords it replaced

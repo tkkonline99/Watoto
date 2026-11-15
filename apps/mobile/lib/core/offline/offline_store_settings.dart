@@ -27,6 +27,12 @@ extension OfflineStoreSettings on OfflineStore {
   Future<void> setDyslexiaFriendly(bool v) =>
       _account.put('dyslexiaFriendly', v ? 'true' : 'false');
 
+  /// Generic persisted JSON/string helper for modular feature state.
+  String? getCustomSetting(String key) => _account.get(key);
+
+  Future<void> setCustomSetting(String key, String value) =>
+      _account.put(key, value);
+
   /// High-contrast theme tokens for low-vision readers.
   bool get highContrast => _account.get('highContrast') == 'true';
 
@@ -328,5 +334,70 @@ extension OfflineStoreSettings on OfflineStore {
       await _account.delete('voicePackInstalled:$langCode');
       await _account.delete('voicePackCount:$langCode');
     }
+  }
+
+  // --------------------------------------------------- daily play limit & credits
+
+  /// Default number of free games/activities a child can play per day.
+  static const int defaultDailyPlayLimit = 5;
+
+  /// Maximum free plays/games allowed per day (`0` = unlimited).
+  int dailyPlayLimit() {
+    final raw = _account.get('dailyPlayLimit');
+    return raw == null ? defaultDailyPlayLimit : int.tryParse(raw) ?? defaultDailyPlayLimit;
+  }
+
+  Future<void> setDailyPlayLimit(int limit) =>
+      _account.put('dailyPlayLimit', '${limit < 0 ? 0 : limit}');
+
+  /// Number of games/activities played today (resets on a new calendar day).
+  int dailyPlaysUsed({DateTime? now}) {
+    final day = OfflineStore._dayKey(now ?? DateTime.now());
+    if (_account.get('dailyPlayDay') != day) return 0;
+    return _stats.get('dailyPlaysUsed', defaultValue: 0)!;
+  }
+
+  /// Purchased extra Play Credits remaining on this family device.
+  int get playCredits => _stats.get('playCredits', defaultValue: 0)!;
+
+  Future<void> addPlayCredits(int amount) async {
+    if (amount <= 0) return;
+    await _stats.put('playCredits', playCredits + amount);
+  }
+
+  /// True when the child can start another game/activity right now (either
+  /// within the daily free allowance or with at least 1 Play Credit).
+  bool canPlayActivity({DateTime? now}) {
+    final limit = dailyPlayLimit();
+    if (limit == 0) return true;
+    if (dailyPlaysUsed(now: now) < limit) return true;
+    return playCredits > 0;
+  }
+
+  /// Consumes 1 free daily play (if under [dailyPlayLimit]) or 1 Play Credit.
+  /// Returns `'free'`, `'credit'`, or `null` if the daily limit is reached and
+  /// no credits remain.
+  Future<String?> consumePlayAllowance({DateTime? now}) async {
+    final when = now ?? DateTime.now();
+    final limit = dailyPlayLimit();
+    if (limit == 0) return 'free';
+
+    final day = OfflineStore._dayKey(when);
+    final used = _account.get('dailyPlayDay') == day
+        ? _stats.get('dailyPlaysUsed', defaultValue: 0)!
+        : 0;
+
+    if (used < limit) {
+      await _account.put('dailyPlayDay', day);
+      await _stats.put('dailyPlaysUsed', used + 1);
+      return 'free';
+    }
+
+    final credits = playCredits;
+    if (credits > 0) {
+      await _stats.put('playCredits', credits - 1);
+      return 'credit';
+    }
+    return null;
   }
 }

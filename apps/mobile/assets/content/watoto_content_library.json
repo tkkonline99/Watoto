@@ -9709,34 +9709,57 @@
           "narration": "Two are the same. Tap the one that is different.",
           "action": "tap",
           "feedback": "'You spotted the different one!'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "shape.loose-objects",
             "alt": "Two are the same. The one that is different"
-          }
+          },
+          "choices": [
+            "🍎",
+            "🍌"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "apple",
+            "banana"
+          ]
         },
         {
           "narration": "Now find the matching pair.",
           "action": "tap",
           "feedback": "'They match!'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s02/step_sorting_lesson_04_1.png",
             "alt": "Now find the matching pair"
-          }
+          },
+          "choices": [
+            "🍎 & 🍎",
+            "🍎 & 🍌"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Look closely. Tap the odd one out again.",
           "action": "tap",
           "feedback": "Sharp eyes! You spotted it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s02/step_sorting_lesson_04_2.png",
             "alt": "The odd one out again"
-          }
+          },
+          "choices": [
+            "🐶",
+            "🚗"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "dog",
+            "car"
+          ]
         },
         {
           "narration": "Find two real things that match, and one that doesn't.",
@@ -11476,12 +11499,21 @@
           "narration": "Excited feels big and bouncy. Tap the jumping child.",
           "action": "tap",
           "feedback": "Big feelings need big movements!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "excited",
             "alt": "Excited feels big and bouncy"
-          }
+          },
+          "choices": [
+            "Jumping child",
+            "Sleeping child"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "jump",
+            "sleep"
+          ]
         },
         {
           "narration": "Jump three times, then sit down slowly.",
@@ -11689,12 +11721,17 @@
           "narration": "Tap the surprised face. Oooh!",
           "action": "tap",
           "feedback": "'Surprised! Eyes wide open.'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "face",
             "alt": "The surprised face, from the lesson 'Faces and Feelings'"
-          }
+          },
+          "choices": [
+            "😮 Surprised",
+            "😴 Sleepy"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Make each face at each other in a mirror.",
@@ -12221,12 +12258,21 @@
           "narration": "This cup is full. Tap the empty one.",
           "action": "tap",
           "feedback": "'Empty!' Opposites come in pairs.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "cup",
             "alt": "This cup is full"
-          }
+          },
+          "choices": [
+            "Full cup",
+            "Empty cup"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "cup",
+            "cup"
+          ]
         },
         {
           "narration": "Find a door that is open, and one that is shut.",
@@ -12363,12 +12409,21 @@
           "narration": "What do we do at night? Tap the sleeping child.",
           "action": "tap",
           "feedback": "Night is for sleeping. Day is for playing.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "night",
             "alt": "What do we do at night?"
-          }
+          },
+          "choices": [
+            "Sleeping child",
+            "Playing ball"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "sleep",
+            "ball"
+          ]
         },
         {
           "narration": "Look out of the window. Is it day or night?",
@@ -12484,12 +12539,21 @@
           "narration": "Red, blue, red, blue. Tap the next one.",
           "action": "tap",
           "feedback": "'Red!'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_patterns_lesson_05_0.png",
             "alt": "Red, blue, red, blue. The next one"
-          }
+          },
+          "choices": [
+            "Red",
+            "Blue"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "red",
+            "blue"
+          ]
         },
         {
           "narration": "Keep it going: red, blue...!",
@@ -12505,7 +12569,11 @@
             "mode": "slot",
             "ref": "img/s03/step_patterns_lesson_05_1.png",
             "alt": "Keep it going: red, blue"
-          }
+          },
+          "figures": [
+            "red",
+            "blue"
+          ]
         },
         {
           "narration": "A longer one: red, red, blue. Tap what comes next.",
@@ -12522,7 +12590,12 @@
             "Red",
             "Green"
           ],
-          "choiceIndex": 1
+          "choiceIndex": 1,
+          "figures": [
+            "blue",
+            "red",
+            "green"
+          ]
         },
         {
           "narration": "Line up spoons and forks in a pattern.",
@@ -13179,15 +13252,26 @@
           }
         },
         {
-          "narration": "Which one rhymes with cat? Tap the mat.",
+          "narration": "Which one rhymes with cat?",
           "action": "tap",
           "feedback": "Cat, mat. They end the same!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_phono_lesson_02_2.png",
             "alt": "Which one rhymes with cat? Tap the mat"
-          }
+          },
+          "choices": [
+            "Mat",
+            "Dog",
+            "Sun"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "",
+            "dog",
+            "sun"
+          ]
         },
         {
           "narration": "Make up a silly rhyme for your own name.",
@@ -15857,12 +15941,23 @@
           "narration": "Which two would you mix to make plum colour? Tap your answer.",
           "action": "tap",
           "feedback": "Red and blue make purple. Good thinking!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_arts_lesson_01_4.png",
             "alt": "Which two would you mix to make plum colour?"
-          }
+          },
+          "choices": [
+            "Yellow & Blue",
+            "Red & Blue",
+            "Red & Yellow"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "yellow",
+            "red",
+            "red"
+          ]
         },
         {
           "narration": "You mixed three new colours today.",
@@ -16136,12 +16231,21 @@
           "narration": "Which one would you use for a quiet song? Tap your answer.",
           "action": "tap",
           "feedback": "The bell is softer. Good ear!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_arts_lesson_04_4.png",
             "alt": "Which one would you use for a quiet song?"
-          }
+          },
+          "choices": [
+            "Loud drum",
+            "Soft bell"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "drum",
+            "bell"
+          ]
         },
         {
           "narration": "You played loud, soft, fast and slow.",
@@ -16235,12 +16339,21 @@
           "narration": "Which music would you choose to fall asleep to? Tap your answer.",
           "action": "tap",
           "feedback": "Slow and soft. You matched it well!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_arts_lesson_05_4.png",
             "alt": "Which music would you choose to fall asleep to? Tap your answer"
-          }
+          },
+          "choices": [
+            "Slow and soft",
+            "Fast and loud"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "sleep",
+            "drum"
+          ]
         },
         {
           "narration": "Your body followed every change in the music.",
@@ -16306,7 +16419,11 @@
             "mode": "token",
             "ref": "giraffe",
             "alt": "Now pretend to be a tall giraffe"
-          }
+          },
+          "figures": [
+            "small",
+            "tall"
+          ]
         },
         {
           "narration": "Now be something tiny. Tap the mouse.",
@@ -16323,23 +16440,45 @@
           "narration": "Pretend to be something that flies. Tap your answer.",
           "action": "tap",
           "feedback": "A bird, a bee, a plane — you choose!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_arts_lesson_06_3.png",
             "alt": "Pretend to be something that flies"
-          }
+          },
+          "choices": [
+            "Bird",
+            "Elephant",
+            "Fish"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bird",
+            "elephant",
+            "fish"
+          ]
         },
         {
           "narration": "Which one would you be to reach a high shelf? Tap your answer.",
           "action": "tap",
           "feedback": "The giraffe! Pretending can solve problems.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "shelf",
             "alt": "Which one would you be to reach a high shelf?"
-          }
+          },
+          "choices": [
+            "Turtle",
+            "Giraffe",
+            "Frog"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "turtle",
+            "giraffe",
+            "frog"
+          ]
         },
         {
           "narration": "You were three different creatures today.",
@@ -17016,23 +17155,35 @@
           "narration": "Which letter says /b/? Tap it.",
           "action": "tap",
           "feedback": "B! You matched the sound to the letter.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_01_4.png",
             "alt": "Which letter says /b/?"
-          }
+          },
+          "choices": [
+            "M",
+            "B",
+            "S"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Ball starts with /b/. Tap the letter it starts with.",
           "action": "tap",
           "feedback": "B for ball. Letters and words go together!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "ball",
             "alt": "Ball starts with /b/"
-          }
+          },
+          "choices": [
+            "B",
+            "M",
+            "T"
+          ],
+          "choiceIndex": 0
         }
       ]
     },
@@ -17192,23 +17343,35 @@
           "narration": "Tap the letter that comes after B.",
           "action": "tap",
           "feedback": "C! The song keeps them in order.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_03_3.png",
             "alt": "Tap the letter that comes after B"
-          }
+          },
+          "choices": [
+            "A",
+            "C",
+            "D"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Which letter is last of all? Tap your answer.",
           "action": "tap",
           "feedback": "Z! Twenty-six letters, and you know where they end.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_03_4.png",
             "alt": "Which letter is last of all? Tap your answer"
-          }
+          },
+          "choices": [
+            "A",
+            "M",
+            "Z"
+          ],
+          "choiceIndex": 2
         },
         {
           "narration": "You sang all the way to Z.",
@@ -17274,12 +17437,17 @@
           "narration": "Names of places start with big letters too. Tap the K.",
           "action": "tap",
           "feedback": "'K, like Kenya!'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_04_2.png",
             "alt": "Names of places start with big letters too"
-          }
+          },
+          "choices": [
+            "Kenya (Big K)",
+            "kenya (little k)"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the first letter of a grown-up's name.",
@@ -17293,15 +17461,20 @@
           }
         },
         {
-          "narration": "Which letters are big, and which are little? Tap your answer.",
+          "narration": "Which letter starts a person's name? Tap your answer.",
           "action": "tap",
           "feedback": "Names get the big one. That is the rule!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_04_4.png",
             "alt": "Which letters are big, and which are little?"
-          }
+          },
+          "choices": [
+            "Big letter",
+            "Little letter"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "You found your letter and somebody else's.",
@@ -17378,15 +17551,20 @@
           "narration": "Two of these start with /m/. Tap them both.",
           "action": "tap",
           "feedback": "Moon and mouse. Same first sound!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_05_3.png",
             "alt": "Two of these start with /m/"
-          }
+          },
+          "choices": [
+            "Moon & Mouse",
+            "Sun & Cat"
+          ],
+          "choiceIndex": 0
         },
         {
-          "narration": "What sound does your own name start with? Tap your answer.",
+          "narration": "What sound does your own name start with? Say it out loud, then tap!",
           "action": "tap",
           "feedback": "Say it slowly and you will hear it.",
           "mechanic": "tap",
@@ -17478,15 +17656,26 @@
           "narration": "Which one does NOT rhyme with man? Tap your answer.",
           "action": "tap",
           "feedback": "Right — that one ends differently.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_06_3.png",
             "alt": "Which one does NOT rhyme with man? Tap your answer"
-          }
+          },
+          "choices": [
+            "Can",
+            "Pan",
+            "Dog"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "",
+            "",
+            "dog"
+          ]
         },
         {
-          "narration": "Make up a silly rhyme for your own name. Tap your answer.",
+          "narration": "Make up a silly rhyme for your own name. Say it, then tap!",
           "action": "tap",
           "feedback": "It does not have to be a real word!",
           "mechanic": "tap",
@@ -18403,7 +18592,11 @@
             "mode": "scene",
             "ref": "shape.loose-objects",
             "alt": "Now the triangle and the rectangle"
-          }
+          },
+          "figures": [
+            "triangle",
+            "circle"
+          ]
         },
         {
           "narration": "How many sides does the triangle have? Tap them.",
@@ -18420,12 +18613,23 @@
           "narration": "Which shape has no corners at all? Tap your answer.",
           "action": "tap",
           "feedback": "The circle. Round all the way!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "shape.loose-objects",
             "alt": "Which shape has no corners at all?"
-          }
+          },
+          "choices": [
+            "Triangle",
+            "Circle",
+            "Square"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "triangle",
+            "circle",
+            "square"
+          ]
         },
         {
           "narration": "Find a shape in this room, then tap the one that matches.",
@@ -18514,12 +18718,23 @@
           "narration": "Which bear is in the middle? Tap your answer.",
           "action": "tap",
           "feedback": "The medium one — not biggest, not smallest.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "bear",
             "alt": "Which bear is in the middle?"
-          }
+          },
+          "choices": [
+            "Biggest bear",
+            "Medium bear",
+            "Smallest bear"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "bear",
+            "bear",
+            "bear"
+          ]
         },
         {
           "narration": "Add a fourth bear. Where does it go?",
@@ -18575,12 +18790,21 @@
           "narration": "Circle, square, circle, square... tap the next.",
           "action": "tap",
           "feedback": "'Circle!'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_math_lesson_06_0.png",
             "alt": "Circle, square, circle, square... The next"
-          }
+          },
+          "choices": [
+            "Circle",
+            "Square"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "circle",
+            "square"
+          ]
         },
         {
           "narration": "Now red, blue, green, red, blue... what's next?",
@@ -18598,7 +18822,12 @@
             "mode": "slot",
             "ref": "img/s04/step_math_lesson_06_1.png",
             "alt": "Now red, blue, green, red, blue"
-          }
+          },
+          "figures": [
+            "green",
+            "yellow",
+            "red"
+          ]
         },
         {
           "narration": "Circle, square, circle, square. Tap the next two.",
@@ -18615,15 +18844,24 @@
           "narration": "Here is a harder one: big, big, small. What is next? Tap your answer.",
           "action": "tap",
           "feedback": "Big! Some patterns take three to repeat.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_math_lesson_06_3.png",
             "alt": "Here is a harder one: big, big, small"
-          }
+          },
+          "choices": [
+            "Big",
+            "Small"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "big",
+            "small"
+          ]
         },
         {
-          "narration": "Make your own pattern with claps and stomps. Tap your answer.",
+          "narration": "Make your own pattern with claps and stomps, then tap!",
           "action": "tap",
           "feedback": "You are the one who decides the rule!",
           "mechanic": "tap",
@@ -19350,12 +19588,23 @@
           "narration": "Which sense tells you the bread is warm? Tap your answer.",
           "action": "tap",
           "feedback": "Touch! Each sense has its own job.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "bread",
             "alt": "Which sense tells you the bread is warm?"
-          }
+          },
+          "choices": [
+            "Sight",
+            "Hearing",
+            "Touch"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "eye",
+            "ear",
+            "hand"
+          ]
         }
       ]
     },
@@ -19422,23 +19671,43 @@
           "narration": "Tap the windy day. See the trees bend.",
           "action": "tap",
           "feedback": "'Windy! Whoosh.'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_science_lesson_02_3.png",
             "alt": "The windy day, from the lesson 'What's the Weather?'"
-          }
+          },
+          "choices": [
+            "Windy",
+            "Sunny"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "breeze",
+            "sun"
+          ]
         },
         {
           "narration": "Which weather needs an umbrella? Tap your answer.",
           "action": "tap",
           "feedback": "Rainy! Weather changes what we wear.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "umbrella",
             "alt": "Which weather needs an umbrella?"
-          }
+          },
+          "choices": [
+            "Sunny",
+            "Rainy",
+            "Windy"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "sun",
+            "rain",
+            "breeze"
+          ]
         },
         {
           "narration": "Look outside. Tap today's weather.",
@@ -19527,12 +19796,21 @@
           "narration": "Which two things does every plant need? Tap your answer.",
           "action": "tap",
           "feedback": "Water and sun. You worked it out!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "plant",
             "alt": "Which two things does every plant need?"
-          }
+          },
+          "choices": [
+            "Water & Sun",
+            "Toys & Paint"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "water",
+            "toy"
+          ]
         },
         {
           "narration": "You grew a plant from a seed.",
@@ -19610,12 +19888,23 @@
           "narration": "Which one would you see at bedtime? Tap your answer.",
           "action": "tap",
           "feedback": "The moon. The sky changes with the hour!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_science_lesson_04_3.png",
             "alt": "Which one would you see at bedtime?"
-          }
+          },
+          "choices": [
+            "The sun",
+            "The moon",
+            "A rainbow"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "sun",
+            "moon",
+            "rainbow"
+          ]
         },
         {
           "narration": "Is it day or night right now? Tap it.",
@@ -19704,23 +19993,43 @@
           "narration": "Which baby will grow up to be the cow? Tap your answer.",
           "action": "tap",
           "feedback": "The calf! Every baby has a grown-up shape.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_science_lesson_05_3.png",
             "alt": "Which baby will grow up to be the cow?"
-          }
+          },
+          "choices": [
+            "Kitten",
+            "Calf",
+            "Duckling"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "kitten",
+            "cow",
+            "duck"
+          ]
         },
         {
           "narration": "What do all the babies need from their grown-ups? Tap your answer.",
           "action": "tap",
           "feedback": "Food, warmth and care. Just like you!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "grown",
             "alt": "What do all the babies need from their grown-ups?"
-          }
+          },
+          "choices": [
+            "Food, warmth & care",
+            "Only toys"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "heart",
+            "toy"
+          ]
         },
         {
           "narration": "Three babies matched to three grown-ups.",
@@ -20508,15 +20817,26 @@
           "narration": "Who would you go to with a hurt knee? Tap your answer.",
           "action": "tap",
           "feedback": "The doctor or nurse. You knew who helps!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_01_4.png",
             "alt": "Who would you go to with a hurt knee?"
-          }
+          },
+          "choices": [
+            "Doctor or nurse",
+            "Firefighter",
+            "Farmer"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "doctor",
+            "firefighter",
+            "farmer"
+          ]
         },
         {
-          "narration": "Which helper have you met in real life? Tap your answer.",
+          "narration": "Think of a community helper you have met, then tap!",
           "action": "tap",
           "feedback": "They are real people in your own town.",
           "mechanic": "tap",
@@ -20599,7 +20919,7 @@
           }
         },
         {
-          "narration": "What does your family do together? Tap your answer.",
+          "narration": "Think of something your family loves to do together, then tap!",
           "action": "tap",
           "feedback": "Eating, playing, resting — all of it counts.",
           "mechanic": "tap",
@@ -20685,15 +21005,26 @@
           "narration": "Where would you go to borrow a book? Tap your answer.",
           "action": "tap",
           "feedback": "The library! Every place has its job.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "book",
             "alt": "Where would you go to borrow a book?"
-          }
+          },
+          "choices": [
+            "Library",
+            "Store",
+            "Garden"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "book",
+            "store",
+            "garden"
+          ]
         },
         {
-          "narration": "Which of these have you been to? Tap your answer.",
+          "narration": "Think of a place in your town you have visited, then tap!",
           "action": "tap",
           "feedback": "Your town is made of places like these.",
           "mechanic": "tap",
@@ -20790,15 +21121,26 @@
           "narration": "Which one would take you across the sea? Tap your answer.",
           "action": "tap",
           "feedback": "The boat. Each way of travelling suits a place.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "sea",
             "alt": "Which one would take you across the sea?"
-          }
+          },
+          "choices": [
+            "Bicycle",
+            "Car",
+            "Boat"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "bike",
+            "car",
+            "boat"
+          ]
         },
         {
-          "narration": "How did you travel today? Tap it.",
+          "narration": "How did you travel today? Say it out loud, then tap!",
           "action": "tap",
           "feedback": "Even walking is a way to travel!",
           "mechanic": "tap",
@@ -20885,15 +21227,24 @@
           "narration": "You bump into someone by accident. What now? Tap your answer.",
           "action": "tap",
           "feedback": "'Excuse me' or 'sorry'. Both are kind.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_05_3.png",
             "alt": "You bump into someone by accident"
-          }
+          },
+          "choices": [
+            "Say sorry",
+            "Run away"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "kind",
+            "run"
+          ]
         },
         {
-          "narration": "Who could you say thank you to today? Tap your answer.",
+          "narration": "Think of someone you could say thank you to today, then tap!",
           "action": "tap",
           "feedback": "Saying it out loud is what makes it count.",
           "mechanic": "tap",
@@ -20979,15 +21330,24 @@
           "narration": "Where does this bottle belong? Tap your answer.",
           "action": "tap",
           "feedback": "The recycling. It gets used again!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_06_3.png",
             "alt": "Where does this bottle belong?"
-          }
+          },
+          "choices": [
+            "Recycling bin",
+            "On the grass"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "recycle",
+            "grass"
+          ]
         },
         {
-          "narration": "What could you do for the Earth this week? Tap your answer.",
+          "narration": "Think of one kind thing you can do for the Earth this week, then tap!",
           "action": "tap",
           "feedback": "Pick one thing and really do it.",
           "mechanic": "tap",
@@ -21668,12 +22028,21 @@
           "narration": "When would this help? Tap the cross face.",
           "action": "tap",
           "feedback": "Yes — when a feeling gets too big.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "face",
             "alt": "When would this help?"
-          }
+          },
+          "choices": [
+            "😠 Cross face",
+            "😊 Happy face"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "face",
+            "happy"
+          ]
         },
         {
           "narration": "You have a tool now, and it goes everywhere with you.",
@@ -21745,34 +22114,61 @@
           "narration": "Now there are three friends and two balls. Tap your answer.",
           "action": "tap",
           "feedback": "Trickier! Sharing takes thinking.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "friends",
             "alt": "Now there are three friends and two balls"
-          }
+          },
+          "choices": [
+            "Take turns",
+            "Hide the balls"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "friends",
+            "ball"
+          ]
         },
         {
           "narration": "Someone is left out. What could you do? Tap your answer.",
           "action": "tap",
           "feedback": "Invite them in. That is the kind answer.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_02_3.png",
             "alt": "Someone is left out"
-          }
+          },
+          "choices": [
+            "Invite them in",
+            "Turn away"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "friends",
+            "sad"
+          ]
         },
         {
           "narration": "How does it feel when someone shares with you? Tap your answer.",
           "action": "tap",
           "feedback": "Good! It feels the same for them.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_02_4.png",
             "alt": "How does it feel when someone shares with you?"
-          }
+          },
+          "choices": [
+            "Happy",
+            "Angry"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "happy",
+            "angry"
+          ]
         },
         {
           "narration": "Sharing is hard, and you worked it out anyway.",
@@ -21849,15 +22245,26 @@
           "narration": "Which face matches finishing something hard? Tap your answer.",
           "action": "tap",
           "feedback": "Proud! You have felt that one.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "face",
             "alt": "Which face matches finishing something hard?"
-          }
+          },
+          "choices": [
+            "Proud",
+            "Sleepy",
+            "Scared"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "proud",
+            "sleepy",
+            "scared"
+          ]
         },
         {
-          "narration": "Which one are you closest to right now? Tap your answer.",
+          "narration": "Notice how you feel right now, then tap!",
           "action": "tap",
           "feedback": "Whatever you chose is allowed.",
           "mechanic": "tap",
@@ -21948,15 +22355,24 @@
           "narration": "What if they are still sad after sorry? Tap your answer.",
           "action": "tap",
           "feedback": "Give them time. Sorry is a start, not a fix.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "sad",
             "alt": "What if they are still sad after sorry?"
-          }
+          },
+          "choices": [
+            "Give them time",
+            "Yell louder"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "hug",
+            "angry"
+          ]
         },
         {
-          "narration": "Has someone said sorry to you? Tap how it felt.",
+          "narration": "Remember how it felt when someone said sorry to you, then tap!",
           "action": "tap",
           "feedback": "Being on the other side helps you understand.",
           "mechanic": "tap",
@@ -22047,15 +22463,24 @@
           "narration": "Some help is not wanted. What should you ask first? Tap your answer.",
           "action": "tap",
           "feedback": "'Would you like help?' Asking is part of helping.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_05_3.png",
             "alt": "Some help is not wanted"
-          }
+          },
+          "choices": [
+            "Would you like help?",
+            "Grab it quickly"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "kind",
+            "hand"
+          ]
         },
         {
-          "narration": "Who could you help at home today? Tap your answer.",
+          "narration": "Think of someone you could help at home today, then tap!",
           "action": "tap",
           "feedback": "Even a small job counts.",
           "mechanic": "tap",
@@ -22132,7 +22557,7 @@
           }
         },
         {
-          "narration": "Still tricky. Take another breath and try once more. Tap your answer.",
+          "narration": "Still tricky. Take another breath and tap to try once more!",
           "action": "tap",
           "feedback": "Two tries. That is not giving up!",
           "mechanic": "tap",
@@ -22146,15 +22571,24 @@
           "narration": "What helps when something is too hard alone? Tap your answer.",
           "action": "tap",
           "feedback": "Asking for help. That is brave, not weak.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_06_3.png",
             "alt": "What helps when something is too hard alone?"
-          }
+          },
+          "choices": [
+            "Ask for help",
+            "Give up forever"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "friends",
+            "sad"
+          ]
         },
         {
-          "narration": "Think of something you could not do last year. Tap your answer.",
+          "narration": "Think of something you could not do last year, then tap!",
           "action": "tap",
           "feedback": "You can do it now. That is what practice does.",
           "mechanic": "tap",
@@ -22845,12 +23279,17 @@
           "narration": "Which command list reaches the pond fastest? Tap your answer.",
           "action": "tap",
           "feedback": "The shorter one. Fewer steps, same place!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_01_4.png",
             "alt": "Which command list reaches the pond fastest?"
-          }
+          },
+          "choices": [
+            "2 steps",
+            "6 steps"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "You told the duck exactly what to do.",
@@ -22946,12 +23385,21 @@
           "narration": "What if we put the shoes on first? Tap your answer.",
           "action": "tap",
           "feedback": "It goes wrong. Order is part of the instruction.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_02_3.png",
             "alt": "What if we put the shoes on first?"
-          }
+          },
+          "choices": [
+            "Socks won't fit",
+            "It goes faster"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "sock",
+            "shoe"
+          ]
         },
         {
           "narration": "Sequence your own bedtime in three steps.",
@@ -23075,12 +23523,17 @@
           "narration": "Which is shorter to write: a loop, or ten lines? Tap your answer.",
           "action": "tap",
           "feedback": "The loop. That is exactly why loops exist.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_03_4.png",
             "alt": "Which is shorter to write: a loop, or ten lines?"
-          }
+          },
+          "choices": [
+            "A loop",
+            "Ten lines"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A loop does the same thing again, without you retyping it.",
@@ -23143,12 +23596,17 @@
           "narration": "The robot should walk to the apple, but one arrow is wrong. Tap the wrong arrow.",
           "action": "tap",
           "feedback": "You found the bug!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_04_0.png",
             "alt": "The robot should walk to the apple, but one arrow is wrong. The wrong arrow"
-          }
+          },
+          "choices": [
+            "➡️ Right",
+            "⬅️ Wrong turn"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Fix it so the robot reaches the apple.",
@@ -23171,26 +23629,40 @@
           "narration": "Here is a longer program. Tap the step that looks wrong.",
           "action": "tap",
           "feedback": "Found it. Bugs hide in the middle!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_04_2.png",
             "alt": "Here is a longer program"
-          }
+          },
+          "choices": [
+            "Step 1: Forward",
+            "Step 3: Turn back"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "How can you check your fix worked? Tap your answer.",
           "action": "tap",
           "feedback": "Run it again and watch. Always test twice.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_04_3.png",
             "alt": "How can you check your fix worked?"
-          }
+          },
+          "choices": [
+            "Run it again",
+            "Close your eyes"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "robot",
+            "eye"
+          ]
         },
         {
-          "narration": "Run it once more, all the way through. Tap your answer.",
+          "narration": "Tap to run the fixed code one more time!",
           "action": "tap",
           "feedback": "The robot reaches the apple every time now.",
           "mechanic": "tap",
@@ -23280,7 +23752,7 @@
           }
         },
         {
-          "narration": "Now go down, down, left. Tap your answer.",
+          "narration": "Follow the path: down, down, left. Tap to move!",
           "action": "tap",
           "feedback": "Three moves, one path.",
           "mechanic": "tap",
@@ -23294,15 +23766,20 @@
           "narration": "Two paths reach the leaf. Which uses fewer moves? Tap your answer.",
           "action": "tap",
           "feedback": "Fewer moves is usually better code.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "leaf",
             "alt": "Two paths reach the leaf"
-          }
+          },
+          "choices": [
+            "The shorter path",
+            "The longer path"
+          ],
+          "choiceIndex": 0
         },
         {
-          "narration": "Tap a square path: right, down, left, up. Tap your answer.",
+          "narration": "Trace a square path: right, down, left, up. Tap to run it!",
           "action": "tap",
           "feedback": "Back where you started. A closed shape!",
           "mechanic": "tap",
@@ -23398,7 +23875,7 @@
           }
         },
         {
-          "narration": "Add a shaker: drum, bell, shaker. Play it. Tap your answer.",
+          "narration": "Add a shaker: drum, bell, shaker. Tap to play!",
           "action": "tap",
           "feedback": "Three sounds, one pattern!",
           "mechanic": "tap",
@@ -23420,7 +23897,7 @@
           }
         },
         {
-          "narration": "Change one sound and play the loop again. Tap your answer.",
+          "narration": "Tap to change one sound and play the loop again!",
           "action": "tap",
           "feedback": "One small change, a whole new song.",
           "mechanic": "tap",
@@ -24213,12 +24690,21 @@
           "narration": "Does taking away make the number bigger or smaller? Tap your answer.",
           "action": "tap",
           "feedback": "Smaller, every time.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_02_4.png",
             "alt": "Does taking away make the number bigger or smaller?"
-          }
+          },
+          "choices": [
+            "Bigger",
+            "Smaller"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "big",
+            "small"
+          ]
         },
         {
           "narration": "Adding grows a group; taking away shrinks it.",
@@ -24443,12 +24929,17 @@
           "narration": "How many different pairs make 5? Tap your answer.",
           "action": "tap",
           "feedback": "Several! 4+1, 3+2, 5+0 — all the same total.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_04_4.png",
             "alt": "How many different pairs make 5?"
-          }
+          },
+          "choices": [
+            "Only one pair",
+            "Several pairs"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Five can be split up lots of ways.",
@@ -24551,23 +25042,37 @@
           "narration": "How could you make the two groups equal? Tap your answer.",
           "action": "tap",
           "feedback": "Add one to the small side, or take one off the big.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_05_3.png",
             "alt": "How could you make the two groups equal?"
-          }
+          },
+          "choices": [
+            "Add to the small side",
+            "Shake the table"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "plus",
+            "shake"
+          ]
         },
         {
           "narration": "Now compare these two. More, less, or equal? Tap your answer.",
           "action": "tap",
           "feedback": "Counting both is how you know for sure.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_05_4.png",
             "alt": "Now compare these two"
-          }
+          },
+          "choices": [
+            "Count both groups",
+            "Guess without looking"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "More, less and equal are how numbers get compared.",
@@ -24674,23 +25179,37 @@
           "narration": "What happens if you leave a gap between cubes? Tap your answer.",
           "action": "tap",
           "feedback": "The answer comes out wrong. No gaps!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_06_3.png",
             "alt": "What happens if you leave a gap between cubes?"
-          }
+          },
+          "choices": [
+            "Answer is wrong",
+            "Answer is exact"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Which is longer: the pencil or the crayon? Tap your answer.",
           "action": "tap",
           "feedback": "The pencil — four cubes against three.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_math_lesson_06_4.png",
             "alt": "Which is longer: the pencil or the crayon?"
-          }
+          },
+          "choices": [
+            "Pencil (4 cubes)",
+            "Crayon (3 cubes)"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "pencil",
+            "crayon"
+          ]
         },
         {
           "narration": "Measuring is counting, laid end to end.",
@@ -25354,23 +25873,45 @@
           "narration": "What word do those three sounds make? Tap your answer.",
           "action": "tap",
           "feedback": "'hat!' You blended it yourself.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "audio.waveform",
             "alt": "What word do those three sounds make?"
-          }
+          },
+          "choices": [
+            "hat",
+            "sun",
+            "dog"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "hat",
+            "sun",
+            "dog"
+          ]
         },
         {
           "narration": "Change the /h/ to /c/. What word now? Tap your answer.",
           "action": "tap",
           "feedback": "'cat!' One sound changed the whole word.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_reading_lesson_01_4.png",
             "alt": "Change the /h/ to /c/"
-          }
+          },
+          "choices": [
+            "bat",
+            "cat",
+            "mat"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "",
+            "cat",
+            ""
+          ]
         },
         {
           "narration": "You read two words by blending, not guessing.",
@@ -25478,12 +26019,23 @@
           "narration": "Which of these is NOT a sight word you know? Tap your answer.",
           "action": "tap",
           "feedback": "Right. You know the other three by sight now.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_reading_lesson_02_4.png",
             "alt": "Which of these is NOT a sight word you know?"
-          }
+          },
+          "choices": [
+            "the",
+            "and",
+            "elephant"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "",
+            "",
+            "elephant"
+          ]
         },
         {
           "narration": "Some words you sound out; some you just know.",
@@ -25687,34 +26239,67 @@
           "narration": "Sound it out: s-u-n. Tap your answer.",
           "action": "tap",
           "feedback": "'sun!' Three sounds, one word.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "audio.waveform",
             "alt": "Sound it out: s-u-n"
-          }
+          },
+          "choices": [
+            "sun",
+            "cup",
+            "bed"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "sun",
+            "cup",
+            "bed"
+          ]
         },
         {
           "narration": "Now b-u-s. Take your time. Tap your answer.",
           "action": "tap",
           "feedback": "'bus!' Slow blending is still blending.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_reading_lesson_04_3.png",
             "alt": "Now b-u-s, from the lesson 'Blend Words'"
-          }
+          },
+          "choices": [
+            "car",
+            "bus",
+            "hat"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "car",
+            "bus",
+            "hat"
+          ]
         },
         {
           "narration": "Which word has the /o/ sound in the middle? Tap your answer.",
           "action": "tap",
           "feedback": "'dog'. The middle sound matters as much as the first.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "audio.waveform",
             "alt": "Which word has the /o/ sound in the middle?"
-          }
+          },
+          "choices": [
+            "cat",
+            "dog",
+            "sun"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "cat",
+            "dog",
+            "sun"
+          ]
         },
         {
           "narration": "Four words blended today, none of them guessed.",
@@ -25806,26 +26391,43 @@
           "narration": "f + ig = ? Sound it out. Tap your answer.",
           "action": "tap",
           "feedback": "'fig!' Same ending, new beginning.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "audio.waveform",
             "alt": "F + ig = ?"
-          }
+          },
+          "choices": [
+            "fig",
+            "dog",
+            "cat"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Which of these is NOT in the -ig family? Tap your answer.",
           "action": "tap",
           "feedback": "Right — it ends with a different sound.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "family",
             "alt": "Which of these is NOT in the -ig family?"
-          }
+          },
+          "choices": [
+            "big",
+            "pig",
+            "cup"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "",
+            "pig",
+            "cup"
+          ]
         },
         {
-          "narration": "Make up your own -ig word, even a silly one. Tap your answer.",
+          "narration": "Make up your own -ig word, even a silly one! Say it, then tap.",
           "action": "tap",
           "feedback": "If it rhymes, the family accepts it!",
           "mechanic": "tap",
@@ -25935,23 +26537,43 @@
           "narration": "Which word tells you what you did? Tap your answer.",
           "action": "tap",
           "feedback": "'see'. Every sentence has a doing word.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_reading_lesson_06_3.png",
             "alt": "Which word tells you what you did?"
-          }
+          },
+          "choices": [
+            "see",
+            "hat",
+            "blue"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "eye",
+            "hat",
+            "blue"
+          ]
         },
         {
           "narration": "What is at the end of every sentence? Tap your answer.",
           "action": "tap",
           "feedback": "A full stop. It tells you where to breathe.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "What is at the end of every sentence?"
-          }
+          },
+          "choices": [
+            "A full stop",
+            "A song"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "dot",
+            "song"
+          ]
         },
         {
           "narration": "You read three whole sentences today.",
@@ -26606,34 +27228,61 @@
           "narration": "Is a tree living or non-living? Tap your answer.",
           "action": "tap",
           "feedback": "Living! It grows and drinks, even without moving.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "tree",
             "alt": "Is a tree living or non-living?"
-          }
+          },
+          "choices": [
+            "Living",
+            "Non-living"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "tree",
+            "rock"
+          ]
         },
         {
           "narration": "A toy dog moves and makes noise. Living? Tap your answer.",
           "action": "tap",
           "feedback": "No. Moving is not enough — it must grow and eat.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_01_3.png",
             "alt": "A toy dog moves and makes noise"
-          }
+          },
+          "choices": [
+            "Yes, living",
+            "No, non-living"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "dog",
+            "toy"
+          ]
         },
         {
           "narration": "What do all living things need? Tap your answer.",
           "action": "tap",
           "feedback": "Food, water and air. All three, always.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_01_4.png",
             "alt": "What do all living things need?"
-          }
+          },
+          "choices": [
+            "Food, water & air",
+            "Batteries"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "water",
+            "robot"
+          ]
         },
         {
           "narration": "Living things grow, eat and breathe.",
@@ -26729,15 +27378,24 @@
           "narration": "In which season would you need a warm coat? Tap your answer.",
           "action": "tap",
           "feedback": "Winter. Weather changes what we wear.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_02_3.png",
             "alt": "In which season would you need a warm coat?"
-          }
+          },
+          "choices": [
+            "Summer",
+            "Winter"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "sun",
+            "coat"
+          ]
         },
         {
-          "narration": "Which season is it where you are now? Tap your answer.",
+          "narration": "Look outside — what season is it where you are now? Say it, then tap!",
           "action": "tap",
           "feedback": "Look outside — the trees will tell you.",
           "mechanic": "tap",
@@ -26843,12 +27501,21 @@
           "narration": "What does the stem do? Tap your answer.",
           "action": "tap",
           "feedback": "Carries water up, and holds the plant tall.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_03_3.png",
             "alt": "What does the stem do?"
-          }
+          },
+          "choices": [
+            "Carries water up",
+            "Makes snow"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "plant",
+            "snow"
+          ]
         },
         {
           "narration": "Find these parts on a real plant nearby.",
@@ -26956,15 +27623,24 @@
           "narration": "Why do animals build homes at all? Tap your answer.",
           "action": "tap",
           "feedback": "To stay safe and warm — the same reasons as you.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_04_3.png",
             "alt": "Why do animals build homes at all?"
-          }
+          },
+          "choices": [
+            "To stay safe & warm",
+            "To watch TV"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "nest",
+            "computer"
+          ]
         },
         {
-          "narration": "Which home would you build for yourself? Tap your answer.",
+          "narration": "Imagine the cozy home you would build for yourself, then tap!",
           "action": "tap",
           "feedback": "Every animal builds what suits where it lives.",
           "mechanic": "tap",
@@ -27067,23 +27743,33 @@
           "narration": "To move the box away from you — push or pull? Tap your answer.",
           "action": "tap",
           "feedback": "A push sends things away.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "box",
             "alt": "To move the box away from you — push or pull?"
-          }
+          },
+          "choices": [
+            "Push",
+            "Pull"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Which is stronger: a gentle push or a hard one? Tap your answer.",
           "action": "tap",
           "feedback": "A hard push moves it further. Force has size!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_05_3.png",
             "alt": "Which is stronger: a gentle push or a hard one?"
-          }
+          },
+          "choices": [
+            "Gentle push",
+            "Hard push"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Push a real door, then pull it. Feel the difference.",
@@ -27184,34 +27870,61 @@
           "narration": "Leave the ice out in the sun. What happens? Tap your answer.",
           "action": "tap",
           "feedback": "It melts faster. Heat speeds it up!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_06_2.png",
             "alt": "Leave the ice out in the sun"
-          }
+          },
+          "choices": [
+            "It melts",
+            "It grows"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "ice",
+            "tree"
+          ]
         },
         {
           "narration": "Can water become ice again after melting? Tap your answer.",
           "action": "tap",
           "feedback": "Yes! Back and forth, as often as you like.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_06_3.png",
             "alt": "Can water become ice again after melting?"
-          }
+          },
+          "choices": [
+            "Yes, by freezing",
+            "No, never"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "ice",
+            "water"
+          ]
         },
         {
           "narration": "Is melted ice a different thing, or the same water? Tap your answer.",
           "action": "tap",
           "feedback": "The same water, wearing a different shape.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_06_4.png",
             "alt": "Is melted ice a different thing, or the same water?"
-          }
+          },
+          "choices": [
+            "Same water",
+            "A brand new rock"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "water",
+            "rock"
+          ]
         },
         {
           "narration": "Cold makes it hard; warm makes it runny.",
@@ -27876,23 +28589,41 @@
           "narration": "How would you get to the island? Tap your answer.",
           "action": "tap",
           "feedback": "By boat or plane. The map tells you how to travel.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "island",
             "alt": "How would you get to the island?"
-          }
+          },
+          "choices": [
+            "Boat or plane",
+            "Train on grass"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "boat",
+            "train"
+          ]
         },
         {
           "narration": "Is there more land or more water on this map? Tap your answer.",
           "action": "tap",
           "feedback": "More water. That is true of the real world too.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_01_4.png",
             "alt": "Is there more land or more water on this map?"
-          }
+          },
+          "choices": [
+            "More land",
+            "More water"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "mountain",
+            "ocean"
+          ]
         },
         {
           "narration": "Blue is water, green is land. A map in two colours.",
@@ -27990,15 +28721,24 @@
           "narration": "Why do we line up instead of pushing? Tap your answer.",
           "action": "tap",
           "feedback": "So everyone gets a fair turn.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_02_3.png",
             "alt": "Why do we line up instead of pushing?"
-          }
+          },
+          "choices": [
+            "Fair turns for all",
+            "To run faster"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "friends",
+            "run"
+          ]
         },
         {
-          "narration": "What is one rule in your own home? Tap your answer.",
+          "narration": "Think of one helpful rule in your own home, then tap!",
           "action": "tap",
           "feedback": "Rules are different in every home, and that is fine.",
           "mechanic": "tap",
@@ -28102,15 +28842,24 @@
           "narration": "Is a warm coat in winter a need or a want? Tap your answer.",
           "action": "tap",
           "feedback": "A need — it keeps you safe from the cold.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_03_3.png",
             "alt": "Is a warm coat in winter a need or a want?"
-          }
+          },
+          "choices": [
+            "A need",
+            "A want"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "coat",
+            "toy"
+          ]
         },
         {
-          "narration": "Name one need and one want of your own. Tap your answer.",
+          "narration": "Name one need and one want of your own out loud, then tap!",
           "action": "tap",
           "feedback": "Wanting something is fine. Knowing the difference matters.",
           "mechanic": "tap",
@@ -28214,15 +28963,24 @@
           "narration": "Whose job helps you get to school? Tap your answer.",
           "action": "tap",
           "feedback": "The bus driver. Jobs connect to each other.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_04_3.png",
             "alt": "Whose job helps you get to school?"
-          }
+          },
+          "choices": [
+            "Bus driver",
+            "Astronaut"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bus",
+            "planet"
+          ]
         },
         {
-          "narration": "What job would you like to try one day? Tap your answer.",
+          "narration": "Think of a job you would like to try one day, then tap!",
           "action": "tap",
           "feedback": "You can change your mind as many times as you like.",
           "mechanic": "tap",
@@ -28332,12 +29090,21 @@
           "narration": "Why does a country have a flag at all? Tap your answer.",
           "action": "tap",
           "feedback": "So people can recognise it and feel it is theirs.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "flag",
             "alt": "Why does a country have a flag at all?"
-          }
+          },
+          "choices": [
+            "To recognise a country",
+            "To dry dishes"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "flag",
+            "plate"
+          ]
         },
         {
           "narration": "Make a flag for your own family on paper.",
@@ -28444,15 +29211,24 @@
           "narration": "How long does a message take today? Tap your answer.",
           "action": "tap",
           "feedback": "A second. That is a very big change.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_06_3.png",
             "alt": "How long does a message take today?"
-          }
+          },
+          "choices": [
+            "A second",
+            "A whole year"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "message",
+            "clock"
+          ]
         },
         {
-          "narration": "Ask a grown-up what was different when they were small. Tap your answer.",
+          "narration": "Remember to ask a grown-up what was different when they were small, then tap!",
           "action": "tap",
           "feedback": "They lived through the change themselves!",
           "mechanic": "tap",
@@ -29831,12 +30607,21 @@
           "narration": "Is a circle drawn on paper flat or solid? Tap flat.",
           "action": "tap",
           "feedback": "Flat. Drawn shapes are 2D.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "shape.loose-objects",
             "alt": "Is a circle drawn on paper flat or solid?"
-          }
+          },
+          "choices": [
+            "Flat",
+            "Solid"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "circle",
+            "ball"
+          ]
         },
         {
           "narration": "A drawn circle is 2D. A ball is 3D.",
@@ -30624,12 +31409,23 @@
           "narration": "One of these has no 'sh': shell, shoe, sock. Tap the odd one.",
           "action": "tap",
           "feedback": "Sock! It starts with s on its own.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_reading_lesson_01_4.png",
             "alt": "One of these has no 'sh': shell, shoe, sock"
-          }
+          },
+          "choices": [
+            "shell",
+            "shoe",
+            "sock"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "shell",
+            "shoe",
+            "sock"
+          ]
         },
         {
           "narration": "'sh' can end a word too. Tap 'wash'.",
@@ -30646,12 +31442,17 @@
           "narration": "Where is the 'sh' in 'shell' — start or end? Tap the start.",
           "action": "tap",
           "feedback": "The start. You heard it first.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "shell",
             "alt": "Where is the 'sh' in 'shell' — start or end?"
-          }
+          },
+          "choices": [
+            "Start",
+            "End"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "You can hear 'sh' anywhere in a word now.",
@@ -32114,23 +32915,41 @@
           "narration": "A rock sits in your hand and keeps its shape. Tap solid.",
           "action": "tap",
           "feedback": "Solid. It keeps its shape!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_science_lesson_01_4.png",
             "alt": "A rock sits in your hand and keeps its shape"
-          }
+          },
+          "choices": [
+            "Solid",
+            "Liquid"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "rock",
+            "water"
+          ]
         },
         {
           "narration": "Milk in a cup takes the shape of the cup. Tap liquid.",
           "action": "tap",
           "feedback": "Liquid. It pours and fills!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_science_lesson_01_5.png",
             "alt": "Milk in a cup takes the shape of the cup"
-          }
+          },
+          "choices": [
+            "Solid",
+            "Liquid"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "rock",
+            "water"
+          ]
         },
         {
           "narration": "Ice on a warm day turns to water. Tap what it became.",
@@ -32256,12 +33075,21 @@
           "narration": "A bird builds a nest. Tap the need that fills.",
           "action": "tap",
           "feedback": "Shelter! A nest keeps the eggs safe.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_science_lesson_02_4.png",
             "alt": "A bird builds a nest"
-          }
+          },
+          "choices": [
+            "Shelter",
+            "Music"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "nest",
+            "music"
+          ]
         },
         {
           "narration": "A fish lives in the river. Tap what it takes from there.",
@@ -32552,12 +33380,17 @@
           "narration": "Would you wear a warm coat on a hot sunny day? Tap no.",
           "action": "tap",
           "feedback": "No — you would be far too hot.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "coat",
             "alt": "Would you wear a warm coat on a hot sunny day?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Weather changes, and so do we.",
@@ -32686,12 +33519,21 @@
           "narration": "Which would you use for a window: wood or glass? Tap glass.",
           "action": "tap",
           "feedback": "Glass. Materials are chosen for the job.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_science_lesson_05_6.png",
             "alt": "Which would you use for a window: wood or glass?"
-          }
+          },
+          "choices": [
+            "Wood",
+            "Glass"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "wood",
+            "window"
+          ]
         },
         {
           "narration": "Every cup, chair and book is made of something.",
@@ -33624,12 +34466,21 @@
           "narration": "Is an anthem a song or a picture? Tap song.",
           "action": "tap",
           "feedback": "A song. The flag is the picture.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_social_lesson_01_6.png",
             "alt": "Is an anthem a song or a picture?"
-          }
+          },
+          "choices": [
+            "A song",
+            "A picture"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "song",
+            "draw"
+          ]
         },
         {
           "narration": "A flag and an anthem belong to everyone in a country.",
@@ -33758,12 +34609,17 @@
           "narration": "Is littering good citizenship? Tap no.",
           "action": "tap",
           "feedback": "No — it leaves work for someone else.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_social_lesson_02_6.png",
             "alt": "Is littering good citizenship?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Helping, sharing, following fair rules.",
@@ -33892,12 +34748,21 @@
           "narration": "Does a map show things from the side or from above? Tap above.",
           "action": "tap",
           "feedback": "From above. Always looking down.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "map",
             "alt": "Does a map show things from the side or from above?"
-          }
+          },
+          "choices": [
+            "From the side",
+            "From above"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "map",
+            "globe"
+          ]
         },
         {
           "narration": "Maps turn a place into a picture you can read.",
@@ -34026,12 +34891,21 @@
           "narration": "Is a doctor's visit a good or a service? Tap service.",
           "action": "tap",
           "feedback": "A service. Nothing to carry home.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "doctor",
             "alt": "Is a doctor's visit a good or a service?"
-          }
+          },
+          "choices": [
+            "A good",
+            "A service"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "apple",
+            "doctor"
+          ]
         },
         {
           "narration": "Bread is a good you hold. A haircut is a service done for you.",
@@ -34166,12 +35040,17 @@
           "narration": "Do children in other countries need food too? Tap yes.",
           "action": "tap",
           "feedback": "Yes. Needs are the same everywhere.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_social_lesson_05_6.png",
             "alt": "Do children in other countries need food too?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Many ways to live. One world.",
@@ -35084,12 +35963,21 @@
           "narration": "If the robot turns the wrong way, is the robot wrong or the code? Tap the code.",
           "action": "tap",
           "feedback": "The code. Robots only follow!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "robot",
             "alt": "If the robot turns the wrong way, is the robot wrong or the code?"
-          }
+          },
+          "choices": [
+            "The robot",
+            "The code"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "robot",
+            "computer"
+          ]
         },
         {
           "narration": "A program is a list of steps in order.",
@@ -35207,12 +36095,17 @@
           "narration": "A red square: does it pass 'red and round'? Tap no.",
           "action": "tap",
           "feedback": "No — red yes, round no. It must pass both.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_02_5.png",
             "alt": "A red square: does it pass 'red and round'?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Sort your own toys by two rules and tap when done.",
@@ -35341,23 +36234,33 @@
           "narration": "Someone put 'rinse' before 'brush'. Tap the mistake.",
           "action": "tap",
           "feedback": "You debugged it. That is what coders do!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_03_5.png",
             "alt": "Someone put 'rinse' before 'brush'"
-          }
+          },
+          "choices": [
+            "Rinse before brush",
+            "Put paste on brush"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Do the same steps in a different order give the same result? Tap no.",
           "action": "tap",
           "feedback": "No. Order changes everything.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_03_6.png",
             "alt": "Do the same steps in a different order give the same result?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Steps in the right order make an algorithm.",
@@ -35510,12 +36413,17 @@
           "narration": "In red, blue, blue, red, blue, blue — tap the part that repeats.",
           "action": "tap",
           "feedback": "Three long, then again. Well spotted.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_04_6.png",
             "alt": "In red, blue, blue, red, blue, blue — tap the part that repeats"
-          }
+          },
+          "choices": [
+            "red, blue",
+            "red, blue, blue"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Patterns repeat, and you can always find the repeat.",
@@ -35654,12 +36562,21 @@
           "narration": "The SCREEN shows the pictures; the button only powers the tablet. Tap the screen.",
           "action": "tap",
           "feedback": "The screen. The button only powers it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_05_6.png",
             "alt": "The SCREEN shows the pictures; the button only powers the tablet"
-          }
+          },
+          "choices": [
+            "The screen",
+            "The power button"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "computer",
+            ""
+          ]
         },
         {
           "narration": "You can name the parts of your tablet.",
@@ -35794,12 +36711,17 @@
           "narration": "Should you type your home address into the tablet? Tap no.",
           "action": "tap",
           "feedback": "No. That is private. Ask first.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "home",
             "alt": "Should you type your home address into the tablet?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Stop, then ask a grown-up. Every time.",
@@ -37017,12 +37939,21 @@
           "narration": "Does your heart beat faster when you run or when you sit? Tap the runner.",
           "action": "tap",
           "feedback": "When you run. You felt it yourself.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "heart",
             "alt": "Does your heart beat faster when you run or when you sit?"
-          }
+          },
+          "choices": [
+            "When you run",
+            "When you sit"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "run",
+            "chair"
+          ]
         },
         {
           "narration": "Every day, move enough to feel your heart.",
@@ -37289,12 +38220,17 @@
           "narration": "Do you wear a helmet only on long rides? Tap no.",
           "action": "tap",
           "feedback": "No — every ride. Falls do not wait for long rides.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "helmet",
             "alt": "Do you wear a helmet only on long rides?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Helmet on, seatbelt clicked, both ways looked.",
@@ -40318,23 +41254,37 @@
           "narration": "Which part tells you how it ended? Tap the last part.",
           "action": "tap",
           "feedback": "The end. It answers what happened at last.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_reading_lesson_05_5.png",
             "alt": "Which part tells you how it ended?"
-          }
+          },
+          "choices": [
+            "The beginning",
+            "The end"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "book",
+            "stories"
+          ]
         },
         {
           "narration": "Does a retelling need every single word? Tap no.",
           "action": "tap",
           "feedback": "No — just the parts that carry the story.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_reading_lesson_05_6.png",
             "alt": "Does a retelling need every single word?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Beginning, middle, end — in your own words.",
@@ -41275,12 +42225,21 @@
           "narration": "What comes right after the egg? Tap the caterpillar.",
           "action": "tap",
           "feedback": "The caterpillar. Egg, caterpillar, chrysalis, butterfly.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "egg",
             "alt": "What comes right after the egg?"
-          }
+          },
+          "choices": [
+            "Caterpillar",
+            "Butterfly"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "worm",
+            "butterfly"
+          ]
         },
         {
           "narration": "Four stages, and then it begins again.",
@@ -41710,12 +42669,17 @@
           "narration": "Can you have a shadow with no light at all? Tap no.",
           "action": "tap",
           "feedback": "No. No light, nothing to block.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "shadow",
             "alt": "Can you have a shadow with no light at all?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Light, then something in the way, then a shadow.",
@@ -42722,7 +43686,7 @@
           }
         },
         {
-          "narration": "Find the continent you live on and tap it.",
+          "narration": "Picture the continent you live on on the globe, then tap!",
           "action": "tap",
           "feedback": "That is home, on a globe.",
           "mechanic": "tap",
@@ -43012,12 +43976,21 @@
           "narration": "Is 'walk inside' a rule or a law? Tap rule.",
           "action": "tap",
           "feedback": "A rule — it belongs to one school, not the whole country.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_social_lesson_03_6.png",
             "alt": "Is 'walk inside' a rule or a law?"
-          }
+          },
+          "choices": [
+            "A rule",
+            "A law"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "school",
+            "law"
+          ]
         },
         {
           "narration": "Rules for a place, laws for everyone.",
@@ -43280,12 +44253,17 @@
           "narration": "Do families still need to eat and wash today? Tap yes.",
           "action": "tap",
           "feedback": "Yes. The needs stay; the tools change.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_social_lesson_05_6.png",
             "alt": "Do families still need to eat and wash today?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Then and now, the same family jobs.",
@@ -43420,12 +44398,17 @@
           "narration": "Is leaving someone out fair? Tap no.",
           "action": "tap",
           "feedback": "No. Fairness includes everyone who wants to play.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_social_lesson_06_6.png",
             "alt": "Is leaving someone out fair?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Take turns, share out, include everyone.",
@@ -44124,37 +45107,70 @@
           }
         },
         {
-          "narration": "A verb is an action. Tap it.",
+          "narration": "A verb is an action. Which word is a verb?",
           "action": "tap",
           "feedback": "'runs' is the verb!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "A verb is an action"
-          }
+          },
+          "choices": [
+            "runs",
+            "dog",
+            "blue"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "run",
+            "dog",
+            "blue"
+          ]
         },
         {
-          "narration": "An adjective describes. Tap it.",
+          "narration": "An adjective describes. Which word is an adjective?",
           "action": "tap",
           "feedback": "'happy' is the adjective!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "An adjective describes, from the lesson 'Nouns, Verbs, Adjectives'"
-          }
+          },
+          "choices": [
+            "cat",
+            "happy",
+            "jump"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "cat",
+            "happy",
+            "jump"
+          ]
         },
         {
           "narration": "In 'The small bird sings', tap the noun.",
           "action": "tap",
           "feedback": "'bird' — a thing. That is the noun.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "In 'The small bird sings', tap the noun"
-          }
+          },
+          "choices": [
+            "bird",
+            "small",
+            "sings"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bird",
+            "",
+            "sing"
+          ]
         },
         {
           "narration": "Watch: the noun is who or what, the verb is what it does, the adjective describes.",
@@ -44324,12 +45340,23 @@
           "narration": "Two nouns hide in 'The girl holds a book'. Tap the second one.",
           "action": "tap",
           "feedback": "'book'. A sentence can hold more than one.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "Two nouns hide in 'The girl holds a book'"
-          }
+          },
+          "choices": [
+            "girl",
+            "holds",
+            "book"
+          ],
+          "choiceIndex": 2,
+          "figures": [
+            "girl",
+            "",
+            "book"
+          ]
         },
         {
           "narration": "Which is a noun: 'jump' or 'chair'? Tap 'chair'.",
@@ -44646,12 +45673,17 @@
           "narration": "Does every sentence need a capital at the start? Tap yes.",
           "action": "tap",
           "feedback": "Yes. Capital to open, period to close.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "Does every sentence need a capital at the start?"
-          }
+          },
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A noun, a verb, a capital and a period.",
@@ -44742,12 +45774,18 @@
           "narration": "'What is your name?' Tap the mark at the end.",
           "action": "tap",
           "feedback": "The question mark. It shows the sentence asks.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_writing_lesson_05_2.png",
             "alt": "'What is your name?' Tap the mark at the end"
-          }
+          },
+          "choices": [
+            "?",
+            ".",
+            "!"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Watch: a question asks and waits. A statement tells and stops.",
@@ -45671,12 +46709,17 @@
           "narration": "The character does nothing at all. Tap the most likely reason.",
           "action": "tap",
           "feedback": "Nobody pressed the green flag. The program never started.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_tech_lesson_01_5.png",
             "alt": "The character does nothing at all"
-          }
+          },
+          "choices": [
+            "Missing start block",
+            "Screen is too bright"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Build a three-block program of your own and predict what it will do first.",
@@ -45813,12 +46856,17 @@
           "narration": "Someone looped 'forward, turn' 4 times and got a line, not a square. Tap the problem.",
           "action": "tap",
           "feedback": "The turn was zero degrees. A loop repeats a mistake perfectly too.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "square",
             "alt": "Someone looped 'forward, turn' 4 times and got a line, not a square"
-          }
+          },
+          "choices": [
+            "Turn was 0 degrees",
+            "Looped 4 times"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Rewrite this with a loop: forward, forward, forward, forward.",
@@ -46045,12 +47093,17 @@
           "narration": "The robot should go up, but a step says 'down'. Tap the wrong step.",
           "action": "tap",
           "feedback": "Found the bug.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "robot",
             "alt": "Down, from the lesson 'Debug the Program'"
-          }
+          },
+          "choices": [
+            "Step saying 'up'",
+            "Step saying 'down'"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Change it to 'up' so the robot reaches the goal.",
@@ -46190,12 +47243,17 @@
           "narration": "Online, we use kind words, just like in person. Tap the kind message.",
           "action": "tap",
           "feedback": "Kindness counts online too.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_tech_lesson_05_0.png",
             "alt": "Online, we use kind words, just like in person. The kind message"
-          }
+          },
+          "choices": [
+            "Great job, friend!",
+            "You are silly."
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "If something feels mean or scary, tell a trusted grown-up.",
@@ -47262,12 +48320,17 @@
           "narration": "Someone built 3 rows of 4 but put 5 in the last row. Tap the row that is wrong.",
           "action": "tap",
           "feedback": "Unequal rows are not an array. That is the whole rule.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "counting.array",
             "alt": "Someone built 3 rows of 4 but put 5 in the last row"
-          }
+          },
+          "choices": [
+            "Row 1 (4 items)",
+            "Row 3 (5 items)"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Windows, egg boxes, tiled floors — arrays are everywhere once you look.",
@@ -47561,12 +48624,17 @@
           "narration": "Someone did 63 - 28 and got 45. Tap the column they got wrong.",
           "action": "tap",
           "feedback": "They borrowed but forgot to take the ten away from the 6.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "counting.tens-and-units",
             "alt": "Someone did 63 - 28 and got 45"
-          }
+          },
+          "choices": [
+            "Ones column",
+            "Tens column"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Your turn: 52 - 17.",
@@ -47701,12 +48769,18 @@
           "narration": "Someone counted 5, 10, 15, 25, 30. Tap the number that should not be there.",
           "action": "tap",
           "feedback": "They skipped 20. Every jump has to be the same size.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "counting.array",
             "alt": "Someone counted 5, 10, 15, 25, 30"
-          }
+          },
+          "choices": [
+            "15",
+            "25",
+            "30"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Count by 2s seven times. What do you reach?",
@@ -47846,12 +48920,17 @@
           "narration": "Which of these is not an array? Tap it.",
           "action": "tap",
           "feedback": "The one with a gap. An array has no holes in it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "counting.array",
             "alt": "Which of these is not an array?"
-          }
+          },
+          "choices": [
+            "Even rows & columns",
+            "One with a gap"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Drag dots to build an array that shows 2 × 6.",
@@ -48854,12 +49933,18 @@
           "narration": "Tap the compound word in this sentence: 'The postman crossed the playground.'",
           "action": "tap",
           "feedback": "Both postman and playground. Two words each, one meaning each.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_reading_lesson_01_6.png",
             "alt": "The compound word in this sentence: 'The postman crossed the playground.'"
-          }
+          },
+          "choices": [
+            "postman",
+            "crossed",
+            "the"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Find three compound words on a page of any book tonight.",
@@ -48999,12 +50084,18 @@
           "narration": "Tap the word that means 'did not do it right the first time'.",
           "action": "tap",
           "feedback": "Redo. You only redo something you did once already.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_reading_lesson_02_6.png",
             "alt": "The word that means 'did not do it right the first time'"
-          }
+          },
+          "choices": [
+            "Redo",
+            "Undo",
+            "Preview"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Two prefixes, and you can now read hundreds of words you have never met.",
@@ -49145,12 +50236,17 @@
           "narration": "'The dog was enormous.' Tap the word in this sentence that is NOT a clue.",
           "action": "tap",
           "feedback": "'The'. One short sentence often has no clue at all — read the next one.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "dog",
             "alt": "'The dog was enormous.' Tap the word in this sentence that is NOT a clue"
-          }
+          },
+          "choices": [
+            "The",
+            "enormous"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'It was drizzling, so we did not need umbrellas.' Tap what drizzling means.",
@@ -49268,12 +50364,18 @@
           "narration": "'On a cold night, Ravi waited at the station.' Tap the character.",
           "action": "tap",
           "feedback": "Ravi. The person the story is following.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "night",
             "alt": "'On a cold night, Ravi waited at the station.' Tap the character"
-          }
+          },
+          "choices": [
+            "Ravi",
+            "cold",
+            "station"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Same sentence. Tap the two words that give you the setting.",
@@ -49413,34 +50515,49 @@
           "narration": "'This tree is ten metres tall.' Fact or opinion? Tap your answer.",
           "action": "tap",
           "feedback": "Fact. Somebody could count them.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "tree",
             "alt": "'This tree is ten metres tall.' Fact or opinion?"
-          }
+          },
+          "choices": [
+            "Fact",
+            "Opinion"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'This tree is ugly.' Fact or opinion? Tap your answer.",
           "action": "tap",
           "feedback": "Opinion. There is no way to measure ugly.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "tree",
             "alt": "'This tree is ugly.' Fact or opinion?"
-          }
+          },
+          "choices": [
+            "Fact",
+            "Opinion"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "'Everyone knows this soup is disgusting.' Tap the part that makes it an opinion.",
           "action": "tap",
           "feedback": "'Disgusting'. Starting with 'everyone knows' does not turn a taste into a fact.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "soup",
             "alt": "'Everyone knows this soup is disgusting.' Tap the part that makes it an opinion"
-          }
+          },
+          "choices": [
+            "this soup",
+            "disgusting"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Tap the sentence that is a fact: 'Rain is wet' or 'Rainy days are sad'.",
@@ -49553,23 +50670,41 @@
           "narration": "A paragraph says bees make honey, pollinate flowers and live in hives. Tap the main idea.",
           "action": "tap",
           "feedback": "What bees do. Each sentence is one example of it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_reading_lesson_06_3.png",
             "alt": "A paragraph says bees make honey, pollinate flowers and live in hives"
-          }
+          },
+          "choices": [
+            "What bees do",
+            "Bees are yellow"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bee",
+            "yellow"
+          ]
         },
         {
           "narration": "Same paragraph. Tap one supporting detail.",
           "action": "tap",
           "feedback": "Any of the three. Details are the evidence, not the point.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_reading_lesson_06_4.png",
             "alt": "Same paragraph, from the lesson 'Main Idea and Details'"
-          }
+          },
+          "choices": [
+            "Bees make honey",
+            "Cats sleep a lot"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bee",
+            "cat"
+          ]
         },
         {
           "narration": "Someone said the main idea is 'honey'. Tap why that is too small.",
@@ -50767,12 +51902,23 @@
           "narration": "A rock is solid. It keeps its shape. Tap the solid.",
           "action": "tap",
           "feedback": "'Solid. Firm.'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "rock",
             "alt": "A rock is solid. It keeps its shape. The solid"
-          }
+          },
+          "choices": [
+            "Rock",
+            "Juice",
+            "Air"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "rock",
+            "water",
+            "cloud"
+          ]
         },
         {
           "narration": "Juice is liquid; air is gas. Tap each.",
@@ -50811,12 +51957,23 @@
           "narration": "Tap the state that takes the shape of any container you pour it into.",
           "action": "tap",
           "feedback": "Liquid. A solid keeps its own shape; a gas fills the whole space.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_science_lesson_04_4.png",
             "alt": "The state that takes the shape of any container you pour it into"
-          }
+          },
+          "choices": [
+            "Solid",
+            "Liquid",
+            "Gas"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "ice",
+            "water",
+            "cloud"
+          ]
         },
         {
           "narration": "Someone said ice and water are different substances. Tap why that is wrong.",
@@ -51147,12 +52304,17 @@
           "narration": "Someone said magnets attract all metals. Tap the metal that proves them wrong.",
           "action": "tap",
           "feedback": "Aluminium, or copper. Most metals are not magnetic at all.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_science_lesson_06_6.png",
             "alt": "Someone said magnets attract all metals"
-          }
+          },
+          "choices": [
+            "Iron",
+            "Aluminium"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Test five things at home with a fridge magnet and predict each one first.",
@@ -52714,23 +53876,37 @@
           "narration": "Tap the thing almost every celebration in the world includes.",
           "action": "tap",
           "feedback": "Sharing food. It is the oldest way of saying we belong together.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_social_lesson_06_4.png",
             "alt": "The thing almost every celebration in the world includes"
-          }
+          },
+          "choices": [
+            "Sharing food",
+            "Sitting alone"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bread",
+            ""
+          ]
         },
         {
           "narration": "Someone laughed at a festival's music and food they did not understand. Tap the better response.",
           "action": "tap",
           "feedback": "Ask what it is for. Every one of them means something to somebody.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_social_lesson_06_5.png",
             "alt": "Someone laughed at a festival's music and food they did not understand"
-          }
+          },
+          "choices": [
+            "Ask what it means",
+            "Keep laughing"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Match each to what it marks: Eid, Diwali, a birthday.",
@@ -53669,12 +54845,17 @@
           "narration": "Tap every word that needs a capital: 'on friday we visited paris with amara'.",
           "action": "tap",
           "feedback": "Friday, Paris, Amara — and 'on', because it starts the sentence.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "Every word that needs a capital: 'on friday we visited paris with amara'"
-          }
+          },
+          "choices": [
+            "Friday & Paris",
+            "visited & with"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap which of these does NOT need a capital: monday, river, october, spain.",
@@ -53715,12 +54896,17 @@
           "narration": "Tap the capital that is wrong: 'My Sister lives in Kenya.'",
           "action": "tap",
           "feedback": "Sister. It is a word for a person, not that person's name.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "The capital that is wrong: 'My Sister lives in Kenya.'"
-          }
+          },
+          "choices": [
+            "Sister",
+            "Kenya"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Write one sentence about your weekend with exactly three capitals in it.",
@@ -54132,12 +55318,18 @@
           "narration": "Tap the adjective: 'The enormous crowd waited quietly.'",
           "action": "tap",
           "feedback": "Enormous. 'Quietly' describes the waiting, so it is an adverb.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "The adjective: 'The enormous crowd waited quietly.'"
-          }
+          },
+          "choices": [
+            "Enormous",
+            "waited",
+            "quietly"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the stronger choice: 'a big house' or 'a crumbling house'.",
@@ -55419,12 +56611,17 @@
           "narration": "Someone set score to 5, then to 9, and expected 14. Tap their mistake.",
           "action": "tap",
           "feedback": "Setting replaces; it does not add. The 5 was gone the moment 9 arrived.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_coding_lesson_03_5.png",
             "alt": "Someone set score to 5, then to 9, and expected 14"
-          }
+          },
+          "choices": [
+            "Setting replaces 5",
+            "9 is too big"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Build a counter: set 'lives' to 3, then take one away when the player is hit.",
@@ -55555,12 +56752,17 @@
           "narration": "The jump is too small everywhere in the game. Tap the one place to fix it.",
           "action": "tap",
           "feedback": "Inside the function. That is what functions are for.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_coding_lesson_04_5.png",
             "alt": "The jump is too small everywhere in the game"
-          }
+          },
+          "choices": [
+            "Inside the function",
+            "Change the colour"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Write a function 'greet' and call it twice from your program.",
@@ -56863,12 +58065,18 @@
           "narration": "You eat 3 slices of a cake cut into 8. Tap the fraction you ate.",
           "action": "tap",
           "feedback": "Three eighths. Top is what you took, bottom is what there was.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "fraction.bars",
             "alt": "You eat 3 slices of a cake cut into 8"
-          }
+          },
+          "choices": [
+            "3/8",
+            "8/3",
+            "1/8"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Cut a piece of fruit into equal parts and name each one out loud.",
@@ -57002,23 +58210,33 @@
           "narration": "Someone said 1/5 is bigger than 1/3 because 5 is bigger. Tap the mistake.",
           "action": "tap",
           "feedback": "The bottom number counts cuts, not size. More cuts, smaller pieces.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "fraction.bars",
             "alt": "Someone said 1/5 is bigger than 1/3 because 5 is bigger"
-          }
+          },
+          "choices": [
+            "More cuts = smaller",
+            "5 is always smaller"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Two children share one orange; three share another. Tap who gets more.",
           "action": "tap",
           "feedback": "The two. Half beats a third, every time.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "orange",
             "alt": "Two children share one orange; three share another"
-          }
+          },
+          "choices": [
+            "Group of 2 (1/2)",
+            "Group of 3 (1/3)"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Next time something is shared, work out the fraction before it is cut.",
@@ -57301,12 +58519,17 @@
           "narration": "Someone rounded 45 down to 40 because 5 is small. Tap the rule they forgot.",
           "action": "tap",
           "feedback": "Exactly halfway rounds up. 45 becomes 50, not 40.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "counting.tens-and-units",
             "alt": "Someone rounded 45 down to 40 because 5 is small"
-          }
+          },
+          "choices": [
+            "Halfway rounds up",
+            "Halfway rounds down"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A shop has 178 apples. About how many is that, to the nearest hundred?",
@@ -58310,23 +59533,33 @@
           "narration": "Someone read 'the classroom was a zoo' and asked which animals. Tap the mistake.",
           "action": "tap",
           "feedback": "They read it literally. A metaphor is never meant to be true.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "zoo",
             "alt": "Someone read 'the classroom was a zoo' and asked which animals"
-          }
+          },
+          "choices": [
+            "Read it literally",
+            "Checked the spelling"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the simile: 'the road was a ribbon' or 'the road wound like a ribbon'.",
           "action": "tap",
           "feedback": "The second. One word — 'like' — is the whole difference.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_01_6.png",
             "alt": "The simile: 'the road was a ribbon' or 'the road wound like a ribbon'"
-          }
+          },
+          "choices": [
+            "wound like a ribbon",
+            "was a ribbon"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Describe the weather today with one simile and one metaphor.",
@@ -58484,12 +59717,21 @@
           "narration": "'The house was dark and the post had piled up.' Tap the best inference.",
           "action": "tap",
           "feedback": "Nobody has been home for a while. Two clues pointing the same way.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "house",
             "alt": "'The house was dark and the post had piled up.' Tap the best inference"
-          }
+          },
+          "choices": [
+            "Nobody is home",
+            "It is a birthday party"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "house",
+            "cake"
+          ]
         },
         {
           "narration": "Watch someone come in the door and infer one thing about their day.",
@@ -58590,34 +59832,49 @@
           "narration": "'It rained all night, so the river burst its banks.' Tap the effect.",
           "action": "tap",
           "feedback": "The river bursting. The rain came first and caused it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_03_3.png",
             "alt": "'It rained all night, so the river burst its banks.' Tap the effect"
-          }
+          },
+          "choices": [
+            "River burst its banks",
+            "It rained all night"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'The river burst its banks because it rained all night.' Tap the cause.",
           "action": "tap",
           "feedback": "Still the rain, even though it is written second. 'Because' points at it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_03_4.png",
             "alt": "'The river burst its banks because it rained all night.' Tap the cause"
-          }
+          },
+          "choices": [
+            "It rained all night",
+            "River burst its banks"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone said the ice cream caused the sunshine because both happened. Tap the error.",
           "action": "tap",
           "feedback": "Happening together is not causing. That is the commonest mistake there is.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "ice",
             "alt": "Someone said the ice cream caused the sunshine because both happened"
-          }
+          },
+          "choices": [
+            "Happening ≠ causing",
+            "Sun melts ice cream"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Match each cause to its effect: no rain / the crops failed; a puncture / the bus was late.",
@@ -58724,12 +59981,17 @@
           "narration": "You need to know what the picture of a volcano shows. Tap the feature that tells you.",
           "action": "tap",
           "feedback": "The caption. It exists for exactly that question.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_04_3.png",
             "alt": "You need to know what the picture of a volcano shows"
-          }
+          },
+          "choices": [
+            "Caption",
+            "Page number"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "You want the section about volcanoes in a long book. Tap what you use.",
@@ -58769,12 +60031,17 @@
           "narration": "Someone read every page to find one fact. Tap the feature that would have saved them.",
           "action": "tap",
           "feedback": "The index, or the headings. Text features are a shortcut, not decoration.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_04_6.png",
             "alt": "Someone read every page to find one fact"
-          }
+          },
+          "choices": [
+            "Index or headings",
+            "Back cover"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Open any non-fiction book and read only the headings and captions first.",
@@ -58837,12 +60104,17 @@
           "narration": "A good summary keeps the main points and drops small details. Tap the best summary.",
           "action": "tap",
           "feedback": "Short and complete. A great summary!",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_05_0.png",
             "alt": "A good summary keeps the main points and drops small details. The best summary"
-          }
+          },
+          "choices": [
+            "Short & main points",
+            "Every tiny detail"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Summarizing shows you understood the whole text.",
@@ -58876,12 +60148,17 @@
           "narration": "A passage lists five things bees do. Tap the better summary.",
           "action": "tap",
           "feedback": "'Bees do many useful jobs' — not a retelling of all five.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_05_3.png",
             "alt": "A passage lists five things bees do"
-          }
+          },
+          "choices": [
+            "Bees do useful jobs",
+            "Five tiny details"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what a summary should leave out.",
@@ -58921,12 +60198,17 @@
           "narration": "Tap the best test of a summary.",
           "action": "tap",
           "feedback": "Someone who has not read the text understands what it was about.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_05_6.png",
             "alt": "The best test of a summary"
-          }
+          },
+          "choices": [
+            "Clear to a new reader",
+            "Longer than the story"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Summarise a whole film to someone in three sentences.",
@@ -59027,23 +60309,35 @@
           "narration": "A leaflet says 'Our juice is the tastiest — buy it today!' Tap the purpose.",
           "action": "tap",
           "feedback": "Persuade. The word 'buy' is doing all the work.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_06_3.png",
             "alt": "A leaflet says 'Our juice is the tastiest — buy it today!' Tap the purpose"
-          }
+          },
+          "choices": [
+            "Persuade",
+            "Inform",
+            "Entertain"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A page explains how volcanoes erupt, with a diagram. Tap the purpose.",
           "action": "tap",
           "feedback": "Inform. Diagrams and headings are the shape of explaining.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_06_4.png",
             "alt": "A page explains how volcanoes erupt, with a diagram"
-          }
+          },
+          "choices": [
+            "Inform",
+            "Persuade",
+            "Entertain"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap why knowing the purpose matters when reading an advert.",
@@ -59066,12 +60360,17 @@
           "narration": "A funny poem about a cat that loses its hat. Tap the purpose.",
           "action": "tap",
           "feedback": "Entertain. It is not trying to teach you about cats or sell you one.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_06_6.png",
             "alt": "A funny poem about a cat that loses its hat"
-          }
+          },
+          "choices": [
+            "Entertain",
+            "Instruct"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Name the purpose of three things you read today, including a sign.",
@@ -59860,12 +61159,17 @@
           "narration": "A ball rolls across grass and slows down. Tap the force stopping it.",
           "action": "tap",
           "feedback": "Friction — the grass pushing back against the ball the whole way.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_science_lesson_01_3.png",
             "alt": "A ball rolls across grass and slows down"
-          }
+          },
+          "choices": [
+            "Friction",
+            "Gravity"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what a magnet does to a paperclip from a short distance away.",
@@ -59888,12 +61192,17 @@
           "narration": "Someone said a heavy box is hard to push because it has no force. Tap the mistake.",
           "action": "tap",
           "feedback": "It needs *more* force, not none. Mass resists change, it does not lack it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "box",
             "alt": "Someone said a heavy box is hard to push because it has no force"
-          }
+          },
+          "choices": [
+            "Needs MORE force",
+            "Has zero gravity"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap which is easier to push on ice than on carpet, and why.",
@@ -60057,12 +61366,21 @@
           "narration": "A cactus stores water in its stem. Tap the problem that adaptation solves.",
           "action": "tap",
           "feedback": "Long gaps between rain. Plants adapt exactly as animals do.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "water",
             "alt": "A cactus stores water in its stem"
-          }
+          },
+          "choices": [
+            "Long dry spells",
+            "Too much snow"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "sun",
+            "snow"
+          ]
         },
         {
           "narration": "Find one adaptation on an animal near you: a beak, a claw, a tail.",
@@ -60373,12 +61691,17 @@
           "narration": "Someone said fossils prove dinosaurs died out last year. Tap the problem.",
           "action": "tap",
           "feedback": "Fossilising takes many thousands of years. The rock itself is the clock.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_science_lesson_04_6.png",
             "alt": "Someone said fossils prove dinosaurs died out last year"
-          }
+          },
+          "choices": [
+            "Take millennia",
+            "Happened last year"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Press a leaf into damp clay and look at the print you made.",
@@ -61437,23 +62760,35 @@
           "narration": "Tap the branch that makes laws.",
           "action": "tap",
           "feedback": "'The legislative branch makes laws.'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_01_0.png",
             "alt": "The branch that makes laws"
-          }
+          },
+          "choices": [
+            "Legislative",
+            "Executive",
+            "Judicial"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the branch that decides if laws are fair.",
           "action": "tap",
           "feedback": "'The judicial branch. The courts.'",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_01_1.png",
             "alt": "The branch that decides if laws are fair"
-          }
+          },
+          "choices": [
+            "Executive",
+            "Judicial",
+            "Legislative"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Three branches: one makes the laws, one carries them out, one decides what they mean.",
@@ -61470,23 +62805,35 @@
           "narration": "A new law about school hours is being written. Tap the branch doing it.",
           "action": "tap",
           "feedback": "The law-making branch. Writing the rule is its only job.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "school",
             "alt": "A new law about school hours is being written"
-          }
+          },
+          "choices": [
+            "Legislative",
+            "Executive",
+            "Judicial"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Two people disagree about what a law means. Tap the branch that decides.",
           "action": "tap",
           "feedback": "The courts. Deciding what the words mean is a separate power on purpose.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_01_4.png",
             "alt": "Two people disagree about what a law means"
-          }
+          },
+          "choices": [
+            "Judicial (Courts)",
+            "Legislative",
+            "Executive"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what could go wrong if one person made laws and judged them too.",
@@ -61791,23 +63138,33 @@
           "narration": "Someone said rights mean you can do whatever you like. Tap the problem.",
           "action": "tap",
           "feedback": "Your rights stop where someone else's begin. That is what makes them work.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_03_5.png",
             "alt": "Someone said rights mean you can do whatever you like"
-          }
+          },
+          "choices": [
+            "Rights respect others",
+            "Rights have no limits"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the right that a responsibility to tell the truth protects.",
           "action": "tap",
           "feedback": "Everyone's right to be treated fairly. Fairness needs facts.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_03_6.png",
             "alt": "The right that a responsibility to tell the truth protects"
-          }
+          },
+          "choices": [
+            "Fair treatment",
+            "Free toys"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Name one right you have at home and the responsibility that sits beside it.",
@@ -62108,12 +63465,17 @@
           "narration": "Someone put an event on the wrong side because it was more important. Tap the mistake.",
           "action": "tap",
           "feedback": "A timeline orders by date, never by importance.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_05_6.png",
             "alt": "Someone put an event on the wrong side because it was more important"
-          }
+          },
+          "choices": [
+            "Dates set the order",
+            "Biggest goes first"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Make a timeline of your own week, with the gaps drawn to size.",
@@ -62226,12 +63588,21 @@
           "narration": "Tap the area with tall buildings, buses and crowded pavements.",
           "action": "tap",
           "feedback": "Urban. Many people in a small space changes everything about daily life.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_social_lesson_06_4.png",
             "alt": "The area with tall buildings, buses and crowded pavements"
-          }
+          },
+          "choices": [
+            "Urban",
+            "Rural"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bus",
+            "tree"
+          ]
         },
         {
           "narration": "Tap why a suburb usually has more cars per family than a city centre.",
@@ -63082,12 +64453,17 @@
           "narration": "Tap the better reason: 'because it is fun' or 'because we concentrate better after moving'.",
           "action": "tap",
           "feedback": "The second. It gives the reader something to weigh, not just how you feel.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_01_4.png",
             "alt": "The better reason: 'because it is fun' or 'because we concentrate better after moving'"
-          }
+          },
+          "choices": [
+            "Concentrate better",
+            "Because it is fun"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone wrote three reasons and no closing sentence. Tap what is missing.",
@@ -63222,23 +64598,33 @@
           "narration": "Tap the transition for a sentence that contradicts the one before it.",
           "action": "tap",
           "feedback": "'However' or 'but'. The reader braces for a turn before it arrives.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_02_4.png",
             "alt": "The transition for a sentence that contradicts the one before it"
-          }
+          },
+          "choices": [
+            "However",
+            "Also"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone used 'so' between two unrelated sentences. Tap the problem.",
           "action": "tap",
           "feedback": "'So' promises a cause. When there is none, the reader stops to look for it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_02_5.png",
             "alt": "Someone used 'so' between two unrelated sentences"
-          }
+          },
+          "choices": [
+            "'So' needs a cause",
+            "'So' is too short"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what happens to a paragraph with a transition on every sentence.",
@@ -63620,12 +65006,18 @@
           "narration": "Past: I walked. Present: I walk. Future: I will walk. Tap the future tense.",
           "action": "tap",
           "feedback": "'will walk'. The future.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "Past: I walked. Present: I walk. Future: I will walk. The future tense"
-          }
+          },
+          "choices": [
+            "will walk",
+            "walked",
+            "walk"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tenses tell when something happens.",
@@ -63658,12 +65050,18 @@
           "narration": "Tap the future tense: I walked / I walk / I will walk.",
           "action": "tap",
           "feedback": "'I will walk.' The word 'will' is doing all the work.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "The future tense: I walked / I walk / I will walk"
-          }
+          },
+          "choices": [
+            "I walked.",
+            "I walk.",
+            "I will walk."
+          ],
+          "choiceIndex": 2
         },
         {
           "narration": "Tap the sentence that changes tense halfway: 'She opened the door and runs out.'",
@@ -63826,34 +65224,49 @@
           "narration": "Tap the best time to edit a piece of writing.",
           "action": "tap",
           "feedback": "After a break. Fresh eyes find what tired ones wrote past.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_06_4.png",
             "alt": "The best time to edit a piece of writing"
-          }
+          },
+          "choices": [
+            "After a short break",
+            "While rushing"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the editing trick that catches the most mistakes.",
           "action": "tap",
           "feedback": "Reading it aloud. Your ear catches what your eye skips over.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_06_5.png",
             "alt": "The editing trick that catches the most mistakes"
-          }
+          },
+          "choices": [
+            "Reading it aloud",
+            "Hiding the page"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone edited while writing and finished nothing. Tap the better order.",
           "action": "tap",
           "feedback": "Write it badly first, then fix it. You cannot edit an empty page.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_06_6.png",
             "alt": "Someone edited while writing and finished nothing"
-          }
+          },
+          "choices": [
+            "Write first, edit",
+            "Edit every word"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Read something you wrote last week aloud and mark three changes.",
@@ -64667,12 +66080,17 @@
           "narration": "A program printed nothing at all. Tap the most likely cause.",
           "action": "tap",
           "feedback": "A missing quotation mark, or a misspelled command. Both are silent.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_coding_lesson_01_4.png",
             "alt": "A program printed nothing at all"
-          }
+          },
+          "choices": [
+            "Missing quote or typo",
+            "Monitor is too big"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what the computer does with the words inside the quotation marks.",
@@ -64819,12 +66237,17 @@
           "narration": "Someone set total to 5, then to 9, and expected 14. Tap the mistake.",
           "action": "tap",
           "feedback": "Assigning replaces. The 5 was gone the moment the 9 arrived.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_coding_lesson_02_5.png",
             "alt": "Someone set total to 5, then to 9, and expected 14"
-          }
+          },
+          "choices": [
+            "Assigning replaces 5",
+            "Total cannot hold 9"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap why a program prints a name without any quotation marks around it.",
@@ -64960,12 +66383,17 @@
           "narration": "A line printed once instead of five times. Tap the likely reason.",
           "action": "tap",
           "feedback": "It was not indented, so it sat outside the loop and ran after it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_coding_lesson_03_5.png",
             "alt": "A line printed once instead of five times"
-          }
+          },
+          "choices": [
+            "Not indented in loop",
+            "5 is too small"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A loop over range(3) prints two lines each time. How many lines in total?",
@@ -65333,23 +66761,33 @@
           "narration": "A strong password is long and mixes letters, numbers, and symbols. Tap the stronger password.",
           "action": "tap",
           "feedback": "Longer and mixed is harder to guess.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_coding_lesson_06_0.png",
             "alt": "A strong password is long and mixes letters, numbers, and symbols. The stronger password"
-          }
+          },
+          "choices": [
+            "Tr33!Sun#92",
+            "password"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Never share your address or passwords with strangers online. Tap the safe choice.",
           "action": "tap",
           "feedback": "Keep private things private.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_coding_lesson_06_1.png",
             "alt": "Never share your address or passwords with strangers online. The safe choice"
-          }
+          },
+          "choices": [
+            "Keep address private",
+            "Tell everyone online"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Before trusting a website, ask: who wrote it, and is it backed up elsewhere?",
@@ -66544,12 +67982,17 @@
           "narration": "Someone turned 1/2 into 2/3 by adding one to each part. Tap the error.",
           "action": "tap",
           "feedback": "Adding changes the value. Only multiplying keeps it the same.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "fraction.bars",
             "alt": "Someone turned 1/2 into 2/3 by adding one to each part"
-          }
+          },
+          "choices": [
+            "Multiply, not add",
+            "Add 1 to both"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the fraction equal to 1/2: 3/6, 2/5, or 4/9.",
@@ -66860,12 +68303,17 @@
           "narration": "Someone said 0.59 is bigger because it has more digits. Tap the mistake.",
           "action": "tap",
           "feedback": "Compare from the left, one place at a time, as you would with whole numbers.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_math_lesson_05_5.png",
             "alt": "Someone said 0.59 is bigger because it has more digits"
-          }
+          },
+          "choices": [
+            "Compare from the left",
+            "More digits = bigger"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what 0.25 means as a fraction of one whole.",
@@ -67817,23 +69265,37 @@
           "narration": "A simile compares using 'like' or 'as': 'brave as a lion'. Tap the simile.",
           "action": "tap",
           "feedback": "'As' signals a simile.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "lion",
             "alt": "Like, from the lesson 'Similes and Metaphors'"
-          }
+          },
+          "choices": [
+            "brave as a lion",
+            "a very brave boy"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "lion",
+            "boy"
+          ]
         },
         {
           "narration": "A metaphor says one thing is another: 'the classroom was a zoo'. Tap the metaphor.",
           "action": "tap",
           "feedback": "No 'like' or 'as'. It simply is.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "zoo",
             "alt": "The classroom was a zoo"
-          }
+          },
+          "choices": [
+            "classroom was a zoo",
+            "classroom was noisy"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Is 'her smile was sunshine' a simile or metaphor?",
@@ -67901,12 +69363,17 @@
           "narration": "Someone read 'the classroom was a zoo' and asked which animals. Tap the mistake.",
           "action": "tap",
           "feedback": "Read literally. A metaphor is never meant to be true, only vivid.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "zoo",
             "alt": "Someone read 'the classroom was a zoo' and asked which animals"
-          }
+          },
+          "choices": [
+            "Read it literally",
+            "Counted the words"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Describe the weather today twice: once as a simile, once as a metaphor.",
@@ -67969,23 +69436,37 @@
           "narration": "'It's raining cats and dogs' doesn't mean animals fall! It means raining hard. Tap the real meaning.",
           "action": "tap",
           "feedback": "Idioms mean something figurative.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "fall",
             "alt": "S raining cats and dogs"
-          }
+          },
+          "choices": [
+            "Raining very hard",
+            "Pets falling from sky"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "rain",
+            "cat"
+          ]
         },
         {
           "narration": "'Break a leg' means 'good luck'. Tap the kind meaning.",
           "action": "tap",
           "feedback": "Right, not a real wish to get hurt.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_02_1.png",
             "alt": "Break a leg, from the lesson 'Idioms'"
-          }
+          },
+          "choices": [
+            "Good luck!",
+            "Hurt yourself!"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "What might 'a piece of cake' mean?",
@@ -68190,23 +69671,37 @@
           "narration": "A slow tortoise beats a fast hare by never stopping. Tap the theme.",
           "action": "tap",
           "feedback": "Persistence beats speed. 'A tortoise won a race' is the plot, not the theme.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_03_4.png",
             "alt": "A slow tortoise beats a fast hare by never stopping"
-          }
+          },
+          "choices": [
+            "Never give up",
+            "Turtle has a shell"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "turtle",
+            ""
+          ]
         },
         {
           "narration": "Tap the question that leads you to a story's theme.",
           "action": "tap",
           "feedback": "What did the character learn? Themes are almost always about change.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_03_5.png",
             "alt": "The question that leads you to a story's theme"
-          }
+          },
+          "choices": [
+            "What was learned?",
+            "Colour of the door?"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone said the theme was 'a girl shared her lunch'. Tap why that is the plot.",
@@ -68286,12 +69781,17 @@
           "narration": "First person uses 'I' and 'we'. The narrator is in the story. Tap the first-person line.",
           "action": "tap",
           "feedback": "'I ran home' is first person.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_04_0.png",
             "alt": "And, from the lesson 'Point of View'"
-          }
+          },
+          "choices": [
+            "I ran home",
+            "She ran home"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Third person uses 'he', 'she', 'they'. A narrator outside the story. Tap it.",
@@ -68336,23 +69836,33 @@
           "narration": "'I couldn't believe what I saw.' Tap the point of view.",
           "action": "tap",
           "feedback": "First person. The narrator is inside the story, seeing part of it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_04_4.png",
             "alt": "'I couldn't believe what I saw.' Tap the point of view"
-          }
+          },
+          "choices": [
+            "First person",
+            "Third person"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'They opened the mysterious door.' Tap the point of view.",
           "action": "tap",
           "feedback": "Third person. The narrator watches from outside.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "door",
             "alt": "'They opened the mysterious door.' Tap the point of view"
-          }
+          },
+          "choices": [
+            "First person",
+            "Third person"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "A dark house at midnight, told by the frightened child inside it. Tap what changes.",
@@ -68488,23 +69998,33 @@
           "narration": "A passage tells how a rescue dog was found, trained and rehomed. Tap the best summary.",
           "action": "tap",
           "feedback": "'A stray dog was rescued and found a new home.' Three stages, one sentence.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "dog",
             "alt": "A passage tells how a rescue dog was found, trained and rehomed"
-          }
+          },
+          "choices": [
+            "Stray dog got a home",
+            "Dog liked red balls"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "From the same passage, tap the detail a summary should drop.",
           "action": "tap",
           "feedback": "The colour of its collar. True, but it changes nothing about the story.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_reading_lesson_05_5.png",
             "alt": "From the same passage, tap the detail a summary should drop"
-          }
+          },
+          "choices": [
+            "Colour of its collar",
+            "Dog found a new home"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone's summary added what they thought of the story. Tap why that is wrong.",
@@ -68661,12 +70181,21 @@
           "narration": "'Her stomach growled as she eyed the clock.' Tap the best inference.",
           "action": "tap",
           "feedback": "She is hungry and waiting for a meal. Two clues, one conclusion.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "clock",
             "alt": "'Her stomach growled as she eyed the clock.' Tap the best inference"
-          }
+          },
+          "choices": [
+            "She is hungry",
+            "She is sleepy"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "bread",
+            "sleep"
+          ]
         },
         {
           "narration": "From that sentence someone inferred she was bored. Tap why that goes too far.",
@@ -71372,12 +72901,17 @@
           "narration": "Two people disagree in court about what a law means. Tap who decides.",
           "action": "tap",
           "feedback": "The judicial branch. Interpreting is deliberately kept separate from writing.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_02_5.png",
             "alt": "Two people disagree in court about what a law means"
-          }
+          },
+          "choices": [
+            "Judicial branch",
+            "Legislative branch"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what the executive branch does with a law once it exists.",
@@ -71457,12 +72991,21 @@
           "narration": "A good is something you can hold, like bread. A service is helpful work, like a haircut. Tap the service.",
           "action": "tap",
           "feedback": "A haircut is a service.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "bread",
             "alt": "A good is something you can hold, like bread. A service is helpful work, like a haircut. The service"
-          }
+          },
+          "choices": [
+            "Bread (a good)",
+            "Haircut (a service)"
+          ],
+          "choiceIndex": 1,
+          "figures": [
+            "bread",
+            ""
+          ]
         },
         {
           "narration": "When many people want a scarce item, demand is high and the price often rises.",
@@ -71676,12 +73219,17 @@
           "narration": "Tap the second-largest continent.",
           "action": "tap",
           "feedback": "Africa. Asia is first, and the gap between them is large.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_04_5.png",
             "alt": "The second-largest continent, from the lesson 'Continents and Oceans'"
-          }
+          },
+          "choices": [
+            "Africa",
+            "Australia"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what a map's key is for.",
@@ -71845,12 +73393,21 @@
           "narration": "Someone said Africa had no written history before Europeans came. Tap the evidence against it.",
           "action": "tap",
           "feedback": "Timbuktu's manuscripts, thousands of them, centuries older than that claim.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_05_6.png",
             "alt": "Someone said Africa had no written history before Europeans came"
-          }
+          },
+          "choices": [
+            "Timbuktu's manuscripts",
+            "Modern cell phones"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "book",
+            "phone"
+          ]
         },
         {
           "narration": "Find one thing traded through your own town, now or long ago.",
@@ -71913,23 +73470,33 @@
           "narration": "Citizens have rights, like learning and speaking freely. Tap a right.",
           "action": "tap",
           "feedback": "Rights protect people.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_06_0.png",
             "alt": "Citizens have rights, like learning and speaking freely. A right"
-          }
+          },
+          "choices": [
+            "Speaking freely",
+            "Breaking rules"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Citizens also have responsibilities, like following fair rules and helping others. Tap a responsibility.",
           "action": "tap",
           "feedback": "Responsibilities keep communities strong.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_06_1.png",
             "alt": "Citizens also have responsibilities, like following fair rules and helping others. A responsibility"
-          }
+          },
+          "choices": [
+            "Following fair rules",
+            "Ignoring others"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Voting is how citizens help choose leaders and decisions.",
@@ -71963,12 +73530,21 @@
           "narration": "Tap the responsibility that sits beside the right to a clean park.",
           "action": "tap",
           "feedback": "Taking your own litter home. Rights only survive if people carry them.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_social_lesson_06_4.png",
             "alt": "The responsibility that sits beside the right to a clean park"
-          }
+          },
+          "choices": [
+            "Take your litter home",
+            "Pick all the flowers"
+          ],
+          "choiceIndex": 0,
+          "figures": [
+            "recycle",
+            "flower"
+          ]
         },
         {
           "narration": "Tap what voting actually does in a community.",
@@ -72957,12 +74533,17 @@
           "narration": "'Dogs make great pets. They are loyal. They help us exercise.' Tap the topic sentence.",
           "action": "tap",
           "feedback": "The first. The other two are the reasons it is true.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
             "alt": "'Dogs make great pets"
-          }
+          },
+          "choices": [
+            "Dogs make great pets.",
+            "They help us exercise."
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the sentence that does not belong in that paragraph: 'My bike is red.'",
@@ -73053,23 +74634,33 @@
           "narration": "Transitions like 'first', 'next', and 'finally' show order. Tap the order word.",
           "action": "tap",
           "feedback": "Order words guide the reader.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_03_0.png",
             "alt": "First, from the lesson 'Linking Words'"
-          }
+          },
+          "choices": [
+            "first",
+            "however"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'However' and 'but' show a change or contrast. Tap the contrast word.",
           "action": "tap",
           "feedback": "Contrast words signal a turn.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_03_1.png",
             "alt": "However, from the lesson 'Linking Words'"
-          }
+          },
+          "choices": [
+            "next",
+            "however"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "'Because' and 'so' show cause and effect. Good writing flows with links.",
@@ -73103,34 +74694,49 @@
           "narration": "'I wanted to play outside. ___, it was raining.' Tap the word that fits.",
           "action": "tap",
           "feedback": "However. The second sentence works against the first, not with it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_03_4.png",
             "alt": "'I wanted to play outside"
-          }
+          },
+          "choices": [
+            "However",
+            "Therefore"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap the transition that shows order rather than contrast.",
           "action": "tap",
           "feedback": "Finally, or first, or next. Order words move you along a list.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_03_5.png",
             "alt": "The transition that shows order rather than contrast"
-          }
+          },
+          "choices": [
+            "Finally",
+            "However"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone used 'because' between two unrelated sentences. Tap the problem.",
           "action": "tap",
           "feedback": "It promises a cause. When there is none, the reader stops to hunt for it.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_03_6.png",
             "alt": "Someone used 'because' between two unrelated sentences"
-          }
+          },
+          "choices": [
+            "Needs a cause",
+            "Too many words"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Retell your week in five sentences using exactly three transitions.",
@@ -73351,34 +74957,49 @@
           "narration": "Narrative writing tells a story. Tap the story example.",
           "action": "tap",
           "feedback": "Narrative is a tale with events.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_05_0.png",
             "alt": "Narrative writing tells a story. The story example"
-          }
+          },
+          "choices": [
+            "A story with events",
+            "A list of facts"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Informative writing explains facts. Tap the explaining example.",
           "action": "tap",
           "feedback": "Informative teaches or informs.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_05_1.png",
             "alt": "Informative writing explains facts. The explaining example"
-          }
+          },
+          "choices": [
+            "Volcano facts",
+            "A funny poem"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Persuasive writing tries to convince you. Tap the convincing example.",
           "action": "tap",
           "feedback": "Persuasive argues an opinion.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_05_2.png",
             "alt": "Persuasive writing tries to convince you. The convincing example"
-          }
+          },
+          "choices": [
+            "Recycle for Earth",
+            "Water boils at 100°C"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "A story tells, a label explains, an advert asks you to buy. Three kinds of writing.",
@@ -73395,23 +75016,35 @@
           "narration": "'Everyone should recycle because it protects our future.' Tap the kind of writing.",
           "action": "tap",
           "feedback": "Persuasive. 'Should' is doing the work, and it is asking something of you.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_05_4.png",
             "alt": "'Everyone should recycle because it protects our future.' Tap the kind of writing"
-          }
+          },
+          "choices": [
+            "Persuasive",
+            "Informative",
+            "Narrative"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "'Recycling turns old materials into new products.' Tap the kind.",
           "action": "tap",
           "feedback": "Informative. It states how something works and asks nothing of you.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_05_5.png",
             "alt": "'Recycling turns old materials into new products.' Tap the kind"
-          }
+          },
+          "choices": [
+            "Narrative",
+            "Informative",
+            "Persuasive"
+          ],
+          "choiceIndex": 1
         },
         {
           "narration": "Tap the fact: 'Water boils at 100°C at sea level' or 'Science is the best subject'.",
@@ -73485,23 +75118,33 @@
           "narration": "Revising improves ideas: add a detail or a clearer word. Tap the sentence that needs more detail.",
           "action": "tap",
           "feedback": "Revising makes meaning stronger.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_06_0.png",
             "alt": "Revising improves ideas: add a detail or a clearer word. The sentence that needs more detail"
-          }
+          },
+          "choices": [
+            "The dog ran.",
+            "Fluffy dog sprinted"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Editing fixes spelling, capitals, and punctuation. Tap the editing mistake.",
           "action": "tap",
           "feedback": "Editing polishes the writing.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_06_1.png",
             "alt": "Editing fixes spelling, capitals, and punctuation. The editing mistake"
-          }
+          },
+          "choices": [
+            "Missing capital letter",
+            "Too many good ideas"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Great writers reread and improve their work.",
@@ -73551,23 +75194,33 @@
           "narration": "Tap the editing habit that finds the most mistakes.",
           "action": "tap",
           "feedback": "Reading aloud. Your ear catches what your eye has already forgiven.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_06_5.png",
             "alt": "The editing habit that finds the most mistakes"
-          }
+          },
+          "choices": [
+            "Reading aloud",
+            "Guessing"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Someone edited every sentence as they wrote and finished nothing. Tap the fix.",
           "action": "tap",
           "feedback": "Write it badly first. You cannot revise a page that does not exist.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_writing_lesson_06_6.png",
             "alt": "Someone edited every sentence as they wrote and finished nothing"
-          }
+          },
+          "choices": [
+            "Write draft, then edit",
+            "Stop writing forever"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Take something you wrote a week ago and revise it before editing a word.",

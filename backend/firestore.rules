@@ -57,6 +57,11 @@ service cloud.firestore {
                                 && incoming().updatedAt is timestamp
                                 && isNewer();
         }
+
+        // ---- creative sandbox & savanna habitat state ----
+        match /creative/{docId} {
+          allow read, write: if isOwner(uid);
+        }
       }
 
       // ---- consent ledger (append-only evidence; see PRIVACY_POLICY.md) ----
@@ -66,6 +71,25 @@ service cloud.firestore {
                       && incoming().policyVersion is string
                       && incoming().method is string;
         allow update, delete: if false; // immutable; purged only by the deletion runbook
+      }
+    }
+
+    // ---- classroom focus playlists (teacher writes, signed-in devices read) ----
+    match /classrooms/{classCode} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+                            && incoming().ownerUid == request.auth.uid
+                            && incoming().classCode is string
+                            && incoming().focusSubject is string;
+      allow delete: if signedIn() && existing().ownerUid == request.auth.uid;
+
+      // Student check-ins (no child PII; nickname + completedCount only)
+      match /roster/{studentId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+                              && incoming().accountUid == request.auth.uid
+                              && incoming().nickname is string
+                              && incoming().nickname.size() <= 30;
       }
     }
 

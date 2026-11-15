@@ -11,7 +11,7 @@
  *   GOOGLE_PACKAGE_NAME  (+ a service account with Play access via GOOGLE_APPLICATION_CREDENTIALS)
  */
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import * as crypto from "node:crypto";
 import { GoogleAuth } from "google-auth-library";
 
@@ -21,19 +21,34 @@ const PRODUCTS: Record<string, { tier: string; periodDays: number }> = {
   "watoto.premium.annual": { tier: "premium", periodDays: 365 },
 };
 
+const CREDIT_PACKS: Record<string, { credits: number; amountCents: number; name: string }> = {
+  "watoto.credits.10": { credits: 10, amountCents: 199, name: "Watoto 10 Play Credits" },
+  "watoto.credits.30": { credits: 30, amountCents: 499, name: "Watoto 30 Play Credits" },
+  "watoto.credits.100": { credits: 100, amountCents: 1299, name: "Watoto 100 Play Credits" },
+};
+
 function b64urlJson(segment: string): any {
   return JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
 }
 
+function derB64ToPem(derB64: string): string {
+  const lines = derB64.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----`;
+}
+
 /**
- * Decode + optionally verify an Apple JWS (x5c chain).
+ * Decode + optionally verify an Apple JWS (`x5c` chain + optional Root CA G3 pinning).
  *
- * When APPLE_JWS_REQUIRE_VERIFY=true (recommended in production), the leaf
- * certificate's public key must verify the ES256 signature. Full Apple Root CA
- * pinning should still be added before hard launch (store the Apple Root CA G3
- * PEM in secrets and walk x5c → root).
+ * When `APPLE_JWS_REQUIRE_VERIFY=true` (recommended in production):
+ *  1. Validates `x5c` certificate validity windows and signatures (`leaf -> ... -> root`).
+ *  2. If `APPLE_ROOT_CA_G3_PEM` (or `opts.rootCaPem`) is provided, pins the chain
+ *     to that trusted root certificate.
+ *  3. Verifies the ES256 JWS signature against the leaf certificate public key.
  */
-function decodeJWS(jws: string, opts?: { requireVerify?: boolean }): any {
+export function decodeJWS(
+  jws: string,
+  opts?: { requireVerify?: boolean; rootCaPem?: string }
+): any {
   const parts = jws.split(".");
   if (parts.length !== 3) throw new Error("Invalid JWS compact serialization");
   const [headerB64, payloadB64, sigB64] = parts;
@@ -49,11 +64,43 @@ function decodeJWS(jws: string, opts?: { requireVerify?: boolean }): any {
     if (header.alg !== "ES256") {
       throw new Error(`Unsupported JWS alg: ${header.alg}`);
     }
-    // Leaf cert (first x5c element) is DER base64.
-    const leafPem =
-      "-----BEGIN CERTIFICATE-----\n" +
-      x5c[0].match(/.{1,64}/g)!.join("\n") +
-      "\n-----END CERTIFICATE-----";
+
+    const certs = x5c.map((der) => new crypto.X509Certificate(derB64ToPem(der)));
+    const now = Date.now();
+    for (const cert of certs) {
+      const from = Date.parse(cert.validFrom);
+      const to = Date.parse(cert.validTo);
+      if (Number.isFinite(from) && now < from) {
+        throw new Error("JWS certificate is not yet valid");
+      }
+      if (Number.isFinite(to) && now > to) {
+        throw new Error("JWS certificate has expired");
+      }
+    }
+
+    // Walk x5c chain: each certificate must be issued & signed by the next.
+    for (let i = 0; i < certs.length - 1; i++) {
+      const child = certs[i];
+      const issuer = certs[i + 1];
+      if (!child.checkIssued(issuer) || !child.verify(issuer.publicKey)) {
+        throw new Error("JWS x5c certificate chain verification failed");
+      }
+    }
+
+    // Pin to Apple Root CA G3 when configured.
+    const rootPem = (opts?.rootCaPem ?? process.env.APPLE_ROOT_CA_G3_PEM)?.trim();
+    if (rootPem) {
+      const rootCert = new crypto.X509Certificate(rootPem);
+      const top = certs[certs.length - 1];
+      const isSameRoot = top.fingerprint256 === rootCert.fingerprint256;
+      const isSignedByRoot =
+        top.checkIssued(rootCert) && top.verify(rootCert.publicKey);
+      if (!isSameRoot && !isSignedByRoot) {
+        throw new Error("JWS x5c chain is not anchored to pinned Apple Root CA");
+      }
+    }
+
+    const leafKey = certs[0].publicKey;
     const signingInput = `${headerB64}.${payloadB64}`;
     const sig = Buffer.from(sigB64, "base64url");
     // Apple uses IEEE-P1363 (r||s) for ES256 in many payloads.
@@ -62,8 +109,8 @@ function decodeJWS(jws: string, opts?: { requireVerify?: boolean }): any {
       v.update(signingInput);
       v.end();
       return dsaEncoding
-        ? v.verify({ key: leafPem, dsaEncoding }, sig)
-        : v.verify(leafPem, sig);
+        ? v.verify({ key: leafKey, dsaEncoding }, sig)
+        : v.verify(leafKey, sig);
     };
     const ok = verifyOnce("ieee-p1363") || verifyOnce("der") || verifyOnce();
     if (!ok) throw new Error("JWS signature verification failed");
@@ -190,4 +237,139 @@ export const googleNotifications = onRequest(async (request, response) => {
     console.error("google notification error", e);
     response.status(400).send("bad notification");
   }
+});
+
+// ---- Stripe: Credit & Debit Card Checkout (deposits to linked checking/savings) ----
+
+/**
+ * Verifies a `Stripe-Signature` header (`t=<ts>,v1=<hmac>`) against [rawBody].
+ */
+export function verifyStripeSignature(
+  rawBody: Buffer | string,
+  sigHeader: string,
+  webhookSecret: string,
+  toleranceSec = 300
+): boolean {
+  const parts = sigHeader.split(",").map((p) => p.trim());
+  const timestamp = parts.find((p) => p.startsWith("t="))?.slice(2);
+  const v1 = parts.find((p) => p.startsWith("v1="))?.slice(3);
+  if (!timestamp || !v1) return false;
+
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > toleranceSec) {
+    return false;
+  }
+
+  const payload = `${timestamp}.${Buffer.isBuffer(rawBody) ? rawBody.toString("utf8") : rawBody}`;
+  const expected = crypto
+    .createHmac("sha256", webhookSecret)
+    .update(payload)
+    .digest("hex");
+
+  const a = Buffer.from(v1, "hex");
+  const b = Buffer.from(expected, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Creates a Stripe Checkout Session for buying Play Credits with a credit/debit card.
+ * Payouts settle directly into the checking or savings account linked in Stripe.
+ */
+export const createCreditCheckoutSession = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in as the account holder.");
+
+  const productId = String(req.data?.productId ?? "");
+  const pack = CREDIT_PACKS[productId];
+  if (!pack) throw new HttpsError("invalid-argument", "Unknown credit pack.");
+
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) {
+    throw new HttpsError("failed-precondition", "Stripe card checkout is not configured.");
+  }
+
+  const successUrl = String(req.data?.successUrl ?? "https://watoto.app/credits?status=success");
+  const cancelUrl = String(req.data?.cancelUrl ?? "https://watoto.app/credits?status=cancel");
+
+  const form = new URLSearchParams({
+    mode: "payment",
+    "payment_method_types[0]": "card",
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    client_reference_id: uid,
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][unit_amount]": String(pack.amountCents),
+    "line_items[0][price_data][product_data][name]": pack.name,
+    "line_items[0][quantity]": "1",
+    "metadata[uid]": uid,
+    "metadata[productId]": productId,
+    "metadata[credits]": String(pack.credits),
+  });
+
+  const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: form.toString(),
+  });
+
+  if (!stripeRes.ok) {
+    throw new HttpsError("internal", `Stripe session creation failed (${stripeRes.status}).`);
+  }
+
+  const session = (await stripeRes.json()) as { id?: string; url?: string };
+  return { ok: true, sessionId: session.id, checkoutUrl: session.url };
+});
+
+/**
+ * Stripe webhook handler → idempotently adds purchased Play Credits to Firestore.
+ */
+export const stripeWebhook = onRequest(async (request, response) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const sigHeader = String(request.headers["stripe-signature"] ?? "");
+  const rawBody = request.rawBody ?? JSON.stringify(request.body ?? {});
+
+  if (!secret || !verifyStripeSignature(rawBody, sigHeader, secret)) {
+    response.status(400).send("invalid signature");
+    return;
+  }
+
+  const event = request.body as {
+    type?: string;
+    data?: {
+      object?: {
+        id?: string;
+        payment_status?: string;
+        client_reference_id?: string;
+        metadata?: { uid?: string; productId?: string; credits?: string };
+      };
+    };
+  };
+
+  if (event.type === "checkout.session.completed") {
+    const session = event.data?.object;
+    const uid = session?.metadata?.uid ?? session?.client_reference_id;
+    const credits = Number(session?.metadata?.credits ?? 0);
+    if (uid && session?.id && session.payment_status === "paid" && credits > 0) {
+      const db = getFirestore();
+      const accRef = db.collection("accounts").doc(uid);
+      const purchaseRef = accRef.collection("creditPurchases").doc(session.id);
+
+      await db.runTransaction(async (tx) => {
+        const existing = await tx.get(purchaseRef);
+        if (existing.exists) return;
+        tx.set(purchaseRef, {
+          productId: session.metadata?.productId ?? "unknown",
+          credits,
+          provider: "stripe_card",
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(accRef, { playCredits: FieldValue.increment(credits) }, { merge: true });
+      });
+    }
+  }
+
+  response.status(200).json({ received: true });
 });

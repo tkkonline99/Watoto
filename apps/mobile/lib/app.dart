@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/offline/offline_providers.dart';
+import 'core/state/accessibility_settings.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/watoto_theme.dart';
 import 'l10n/gen/app_localizations.dart';
@@ -46,8 +47,11 @@ class _WatotoAppState extends ConsumerState<WatotoApp>
     final router = ref.watch(appRouterProvider);
     final textScale = ref.watch(textScaleProvider);
     final highContrast = ref.watch(highContrastProvider);
-    final reducedMotion = ref.watch(reducedMotionProvider);
-    final dyslexia = ref.watch(dyslexiaFriendlyProvider);
+    final a11y = ref.watch(accessibilitySettingsProvider);
+    final reducedMotion =
+        ref.watch(reducedMotionProvider) || a11y.calmMode;
+    final dyslexia =
+        ref.watch(dyslexiaFriendlyProvider) || a11y.dyslexiaFont;
 
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

@@ -54,6 +54,7 @@ class QuestionScaffold extends StatelessWidget {
     required this.stage,
     required this.stageVisual,
     required this.prompt,
+    this.subPrompt,
     required this.response,
     this.progress,
     this.assist,
@@ -74,6 +75,10 @@ class QuestionScaffold extends StatelessWidget {
 
   /// Part 4. One sentence naming what the stage shows.
   final String prompt;
+
+  /// Optional follow-up question shown right under [prompt] above [response],
+  /// used when a step has both narration context and an authored question.
+  final String? subPrompt;
 
   /// Part 5. Tiles, bins, an ordering rail, or a single pill.
   final Widget response;
@@ -214,6 +219,20 @@ class QuestionScaffold extends StatelessWidget {
                 ),
               ),
             ),
+            if (subPrompt case final sub? when sub.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: (band.promptSize - 3).clamp(16.0, 22.0),
+                  fontWeight: FontWeight.w800,
+                  height: 1.25,
+                  color: WatotoColors.sky,
+                ),
+              ),
+            ],
             if (promptAudio case final a?) ...[
               const SizedBox(height: 14),
               Center(child: a),

@@ -622,5 +622,9 @@ class WatotoAiEngine {
 
 final watotoAiEngineProvider = Provider<WatotoAiEngine>((ref) {
   final store = ref.watch(offlineStoreProvider);
-  return WatotoAiEngine(store: store);
+  final client = kWatotoAiEndpoint.startsWith('https://') ? http.Client() : null;
+  if (client != null) {
+    ref.onDispose(client.close);
+  }
+  return WatotoAiEngine(store: store, httpClient: client);
 });

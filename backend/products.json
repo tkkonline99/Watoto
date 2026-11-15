@@ -2,6 +2,9 @@
   "_comment": "Shared product catalog for client + server. Create identical ids in App Store Connect and Play Console.",
   "products": [
     { "id": "watoto.premium.monthly", "tier": "premium", "periodDays": 30,  "autoRenew": true },
-    { "id": "watoto.premium.annual",  "tier": "premium", "periodDays": 365, "autoRenew": true }
+    { "id": "watoto.premium.annual",  "tier": "premium", "periodDays": 365, "autoRenew": true },
+    { "id": "watoto.credits.10",      "tier": "credits", "credits": 10,     "consumable": true },
+    { "id": "watoto.credits.30",      "tier": "credits", "credits": 30,     "consumable": true },
+    { "id": "watoto.credits.100",     "tier": "credits", "credits": 100,    "consumable": true }
   ]
 }

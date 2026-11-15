@@ -47,8 +47,14 @@ class VisualStage extends StatelessWidget {
             glyph: tokenGlyph(ref) ?? fallbackEmoji,
             photoAsset: optionPhotoAsset(ref),
           ),
-        SceneVisual(:final ref) =>
-          buildScene(ref, data: data) ?? _TokenDisc(glyph: fallbackEmoji),
+        SceneVisual(:final ref, :final alt) =>
+          buildScene(
+                ref,
+                data: ref == 'counting.array'
+                    ? _enrichCountingScene(data, alt)
+                    : data,
+              ) ??
+              _TokenDisc(glyph: fallbackEmoji),
         SlotVisual(:final assetPath, :final alt) =>
           _Slot(path: assetPath, brief: alt),
         _ => _TokenDisc(glyph: fallbackEmoji),
@@ -155,4 +161,68 @@ class _StripePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+final _barMention = RegExp(
+  r'\b([a-z]+)\s+bar\b[^0-9]{0,24}?(\d{1,3})\b',
+  caseSensitive: false,
+);
+
+/// Enriches a `counting.array` [SceneData] with concrete animal/object glyphs
+/// or comparison bars when the step/question discusses specific things.
+SceneData _enrichCountingScene(SceneData data, String alt) {
+  final source = alt.isNotEmpty ? alt : (data.text ?? '');
+  if (source.isEmpty) return data;
+
+  final barMatches = _barMention.allMatches(source).toList();
+  if (barMatches.length >= 2) {
+    final bars = <BarDatum>[];
+    for (final m in barMatches) {
+      final word = m.group(1)!.toLowerCase();
+      final val = int.tryParse(m.group(2)!);
+      if (val == null || val <= 0) continue;
+      final glyph =
+          lexiconLookup(word)?.emoji ?? illustrationFor(word) ?? '📊';
+      bars.add((label: word, glyph: glyph, value: val));
+    }
+    if (bars.length >= 2) {
+      return SceneData(
+        count: data.count,
+        rows: data.rows,
+        cols: data.cols,
+        text: data.text,
+        bars: bars,
+      );
+    }
+  }
+
+  final glyph = _concreteGlyphFor(source) ??
+      (data.text != null ? _concreteGlyphFor(data.text!) : null);
+  if (glyph != null) {
+    return SceneData(
+      count: data.count,
+      rows: data.rows,
+      cols: data.cols,
+      text: data.text,
+      itemGlyph: glyph,
+    );
+  }
+  return data;
+}
+
+String? _concreteGlyphFor(String text) {
+  final entry = lexiconEntryFor(text);
+  if (entry != null && entry.category != lexDigitCategory) {
+    return entry.emoji;
+  }
+  // Check singular forms of plural nouns like "balls", "kittens", "ducks".
+  for (final m in RegExp(r'\b([a-z]{3,})s\b', caseSensitive: false)
+      .allMatches(text)) {
+    final singular = m.group(1)!.toLowerCase();
+    final e = lexiconLookup(singular);
+    if (e != null && e.category != lexDigitCategory) {
+      return e.emoji;
+    }
+  }
+  return null;
 }

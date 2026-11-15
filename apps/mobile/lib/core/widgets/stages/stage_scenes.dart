@@ -21,6 +21,9 @@ import 'package:flutter/material.dart';
 
 import '../../theme/watoto_theme.dart';
 
+/// One bar in a comparison bar-chart scene (e.g. Dog: 9, Cat: 5).
+typedef BarDatum = ({String label, String glyph, int value});
+
 /// What a scene knows about the part it is drawing for.
 ///
 /// Steps carry `count`/`rows`/`cols` when the content stated them; questions
@@ -28,7 +31,14 @@ import '../../theme/watoto_theme.dart';
 /// defensible default. A counting array with no count still has to draw
 /// something a child can count.
 class SceneData {
-  const SceneData({this.count, this.rows, this.cols, this.text});
+  const SceneData({
+    this.count,
+    this.rows,
+    this.cols,
+    this.text,
+    this.itemGlyph,
+    this.bars,
+  });
 
   final int? count;
   final int? rows;
@@ -36,6 +46,13 @@ class SceneData {
 
   /// The prompt or narration, for scenes that show words.
   final String? text;
+
+  /// Concrete emoji/glyph for a counting array (e.g. 🦆, 🐱, 🍎) instead of
+  /// plain yellow circles when the question discusses real things/animals.
+  final String? itemGlyph;
+
+  /// Optional bar-chart data when comparing quantities (e.g. Dog 9 vs Cat 5).
+  final List<BarDatum>? bars;
 }
 
 const Set<String> registeredScenes = {
@@ -58,7 +75,11 @@ const Set<String> registeredScenes = {
 /// `?? _TokenDisc(...)` in VisualStage, so the stage is still never empty.
 Widget? buildScene(String ref, {SceneData data = const SceneData()}) =>
     switch (ref) {
-      'counting.array' => _Scene(painter: _CountingArrayPainter(data)),
+      'counting.array' => data.bars != null && data.bars!.isNotEmpty
+          ? _ComparisonBarChart(bars: data.bars!)
+          : (data.itemGlyph != null
+              ? _IllustratedArray(data: data, glyph: data.itemGlyph!)
+              : _Scene(painter: _CountingArrayPainter(data))),
       'counting.tens-and-units' => _Scene(painter: _TensAndUnitsPainter(data)),
       'arithmetic.number-sentence' => _numberSentence(data),
       'fraction.bars' => _Scene(painter: _FractionBarsPainter(data)),
@@ -125,6 +146,139 @@ class _CountingArrayPainter extends CustomPainter {
       old.data.count != data.count ||
       old.data.rows != data.rows ||
       old.data.cols != data.cols;
+}
+
+class _IllustratedArray extends StatelessWidget {
+  const _IllustratedArray({required this.data, required this.glyph});
+
+  final SceneData data;
+  final String glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = data.rows ?? 1;
+    final total = data.rows != null && data.cols != null
+        ? rows * data.cols!
+        : (data.count ?? 5).clamp(1, 20);
+    final perRow = data.cols ?? math.min(total, 5);
+    final rowCount = (total / perRow).ceil();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final maxW = box.maxWidth / math.max(perRow, 1);
+          final maxH = box.maxHeight / math.max(rowCount, 1);
+          final fontSize = math.min(maxW, maxH).clamp(22.0, 52.0) * 0.72;
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var r = 0; r < rowCount; r++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var c = 0;
+                            c < perRow && r * perRow + c < total;
+                            c++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              glyph,
+                              style: TextStyle(fontSize: fontSize),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ComparisonBarChart extends StatelessWidget {
+  const _ComparisonBarChart({required this.bars});
+
+  final List<BarDatum> bars;
+
+  static const _barColors = [
+    WatotoColors.sky,
+    WatotoColors.sun,
+    WatotoColors.leaf,
+    Color(0xFFE86F52),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final maxVal = bars.fold<int>(1, (m, b) => math.max(m, b.value));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, bar) in bars.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Text(
+                        bar.glyph,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 30),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final fraction = (bar.value / maxVal).clamp(0.1, 1.0);
+                          final barW = math.max(24.0, box.maxWidth * fraction);
+                          final color = _barColors[i % _barColors.length];
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              width: barW,
+                              height: 30,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: WatotoColors.deep.withValues(alpha: 0.4),
+                                  width: 2,
+                                ),
+                              ),
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '${bar.value}',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: WatotoColors.deep,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _TensAndUnitsPainter extends CustomPainter {

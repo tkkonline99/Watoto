@@ -88,4 +88,6 @@ flutter {
 dependencies {
     // Version from the flutter_local_notifications 22.x setup guide.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Google Play Billing Library for native Android IAP (`app.watoto.iap`).
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 }

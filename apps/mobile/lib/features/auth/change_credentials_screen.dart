@@ -191,7 +191,7 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
       enableSuggestions: false,
       autocorrect: false,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      maxLength: 6,
+      maxLength: 4,
       textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 18, letterSpacing: 4),
       decoration:

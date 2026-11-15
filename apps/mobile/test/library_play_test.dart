@@ -10,9 +10,9 @@ import 'package:watoto_mobile/core/offline/offline_providers.dart';
 import 'package:watoto_mobile/core/offline/sync_op.dart';
 import 'package:watoto_mobile/core/widgets/mascot_widget.dart';
 import 'package:watoto_mobile/features/library/content_i18n.dart';
-import 'package:watoto_mobile/features/library/content_lexicon.dart';
 import 'package:watoto_mobile/features/library/library_models.dart';
 import 'package:watoto_mobile/features/library/library_repository.dart';
+import 'package:watoto_mobile/features/library/play_stages.dart';
 import 'package:watoto_mobile/features/library/step_motion.dart';
 import 'package:watoto_mobile/features/onboarding/consent.dart';
 import 'package:watoto_mobile/features/onboarding/savanna_background.dart';
@@ -199,7 +199,7 @@ void main() {
       pin: '1234',
       nickname: 'Amani',
       avatarKey: 'lion',
-      birthYear: 2022,
+      birthYear: DateTime.now().year - 2,
     );
     return child.id;
   }
@@ -262,22 +262,26 @@ void main() {
     goTo(tester, '/play/${_choiceLesson.id}');
     await tester.pumpAndSettle();
 
-    // The plan is deterministic: the ball plus two same-category
-    // distractors, all rendered on screen.
-    final plan = choicePlanFor(
-      _choiceLesson.id,
-      0,
-      _choiceLesson.steps[0].narration,
-    )!;
-    expect(plan.options, hasLength(3));
-    expect(plan.options[plan.targetIndex].emoji, '⚽');
-    for (final o in plan.options) {
-      expect(find.text(o.emoji), findsOneWidget);
-    }
+    // The stage shows the ball plus two same-category distractors (with
+    // per-session variation).
+    expect(find.text('⚽'), findsOneWidget);
+    final optionCards = find.descendant(
+      of: find.byType(ChoiceStage),
+      matching: find.byType(GestureDetector),
+    );
+    expect(optionCards, findsNWidgets(3));
 
     // A wrong pick does not advance: Done stays disabled, retry appears.
-    final wrong = plan.targetIndex == 0 ? 1 : 0;
-    await tester.tap(find.text(plan.options[wrong].emoji));
+    var tappedWrong = false;
+    for (var i = 0; i < 3; i++) {
+      final card = optionCards.at(i);
+      if (find.descendant(of: card, matching: find.text('⚽')).evaluate().isEmpty) {
+        await tester.tap(card);
+        tappedWrong = true;
+        break;
+      }
+    }
+    expect(tappedWrong, isTrue);
     await tester.pumpAndSettle();
     expect(find.text('So close! Try again!'), findsOneWidget);
     final done = tester.widget<FilledButton>(
@@ -308,17 +312,16 @@ void main() {
     goTo(tester, '/play/${_wordLesson.id}');
     await tester.pumpAndSettle();
 
-    final plan = choicePlanFor(
-      _wordLesson.id,
-      0,
-      _wordLesson.steps[0].narration,
-    )!;
-    expect(plan.options[plan.targetIndex].emoji, 'cap');
-    // The silent-e minimal pair is the leading distractor.
-    expect(plan.options.map((o) => o.emoji), contains('cape'));
-    for (final o in plan.options) {
-      expect(find.text(o.emoji), findsOneWidget, reason: o.emoji);
-    }
+    // 'cap' and its silent-e minimal pair 'cape' are staged among 3 choices.
+    expect(find.text('cap'), findsOneWidget);
+    expect(find.text('cape'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ChoiceStage),
+        matching: find.byType(GestureDetector),
+      ),
+      findsNWidgets(3),
+    );
 
     // Picking the look-alike word does not advance.
     await tester.tap(find.text('cape'));

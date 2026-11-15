@@ -1,9 +1,16 @@
+import AVFoundation
 import Flutter
+import Speech
 import StoreKit
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let speechAudioEngine = AVAudioEngine()
+  private var speechRequest: SFSpeechAudioBufferRecognitionRequest?
+  private var speechTask: SFSpeechRecognitionTask?
+  private var pendingSpeechResult: FlutterResult?
+  private var lastTranscript: String?
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -13,6 +20,27 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let speechChannel = FlutterMethodChannel(
+      name: "com.watoto/speech",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    speechChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "listenOnce":
+        let args = call.arguments as? [String: Any]
+        let lang = (args?["lang"] as? String) ?? "en"
+        self.startSpeechListenOnce(lang: lang, result: result)
+      case "stop":
+        self.stopSpeechRecognition()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     let channel = FlutterMethodChannel(
       name: "app.watoto.iap",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -87,5 +115,82 @@ import UIKit
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func startSpeechListenOnce(lang: String, result: @escaping FlutterResult) {
+    stopSpeechRecognition()
+    pendingSpeechResult = result
+    lastTranscript = nil
+
+    SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
+      DispatchQueue.main.async {
+        guard let self = self, authStatus == .authorized else {
+          self?.finishSpeech(with: nil)
+          return
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)),
+              recognizer.isAvailable else {
+          self.finishSpeech(with: nil)
+          return
+        }
+        do {
+          let audioSession = AVAudioSession.sharedInstance()
+          try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
+          try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+
+          let request = SFSpeechAudioBufferRecognitionRequest()
+          request.shouldReportPartialResults = true
+          self.speechRequest = request
+
+          let inputNode = self.speechAudioEngine.inputNode
+          let format = inputNode.outputFormat(forBus: 0)
+          inputNode.removeTap(onBus: 0)
+          inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+          }
+          self.speechAudioEngine.prepare()
+          try self.speechAudioEngine.start()
+
+          self.speechTask = recognizer.recognitionTask(with: request) { [weak self] recognitionResult, error in
+            guard let self = self else { return }
+            if let recognitionResult = recognitionResult {
+              self.lastTranscript = recognitionResult.bestTranscription.formattedString
+              if recognitionResult.isFinal {
+                self.finishSpeech(with: self.lastTranscript)
+              }
+            } else if error != nil {
+              self.finishSpeech(with: self.lastTranscript)
+            }
+          }
+        } catch {
+          self.finishSpeech(with: nil)
+        }
+      }
+    }
+  }
+
+  private func stopSpeechRecognition() {
+    if speechAudioEngine.isRunning {
+      speechAudioEngine.stop()
+      speechAudioEngine.inputNode.removeTap(onBus: 0)
+    }
+    speechRequest?.endAudio()
+    speechRequest = nil
+    speechTask?.cancel()
+    speechTask = nil
+    finishSpeech(with: lastTranscript)
+  }
+
+  private func finishSpeech(with transcript: String?) {
+    if speechAudioEngine.isRunning {
+      speechAudioEngine.stop()
+      speechAudioEngine.inputNode.removeTap(onBus: 0)
+    }
+    speechRequest?.endAudio()
+    speechRequest = nil
+    speechTask = nil
+    pendingSpeechResult?(transcript)
+    pendingSpeechResult = nil
+    lastTranscript = nil
   }
 }

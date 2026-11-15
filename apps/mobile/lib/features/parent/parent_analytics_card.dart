@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/watoto_theme.dart';
+import '../../domain/rules/review.dart';
+
+/// Displays accuracy trendline, average score, and specific items needing
+/// extra practice for a child.
+class ParentAnalyticsCard extends StatelessWidget {
+  const ParentAnalyticsCard({
+    super.key,
+    required this.childName,
+    required this.attempts,
+    required this.records,
+  });
+
+  final String childName;
+  final List<({int scorePct, int retries, DateTime at})> attempts;
+  final List<ReviewRecord> records;
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = attempts.take(10).toList().reversed.toList();
+    final avg = recent.isEmpty
+        ? 0
+        : (recent.map((a) => a.scorePct).reduce((a, b) => a + b) /
+                recent.length)
+            .round();
+    final totalRetries = recent.fold<int>(0, (sum, a) => sum + a.retries);
+    final shaky = records
+        .where((r) => r.lastScore < 75 || r.retries > 0)
+        .take(3)
+        .toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Accuracy & Practice Focus — $childName',
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    recent.isEmpty
+                        ? 'No graded quizzes yet'
+                        : 'Avg Accuracy: $avg% • Retries: $totalRetries',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (recent.length >= 2)
+                  SizedBox(
+                    width: 96,
+                    height: 32,
+                    child: CustomPaint(
+                      painter: _SparklinePainter(
+                        [for (final a in recent) a.scorePct.toDouble()],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (shaky.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Needs Extra Practice:',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: WatotoColors.mango,
+                ),
+              ),
+              const SizedBox(height: 4),
+              for (final r in shaky)
+                Text(
+                  '• ${r.subject} (Stage ${r.stage}): ${r.lastScore}% (${r.retries} retries)',
+                  style: const TextStyle(fontSize: 13),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SparklinePainter extends CustomPainter {
+  const _SparklinePainter(this.values);
+  final List<double> values;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = (i / (values.length - 1)) * size.width;
+      final norm = (values[i].clamp(0, 100)) / 100;
+      final y = size.height - norm * (size.height - 4) - 2;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = WatotoColors.sky
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter old) => old.values != values;
+}

@@ -187,20 +187,14 @@ void main() {
       expect(find.text('How old are you?'), findsNothing);
       expect(find.textContaining('Stage '), findsWidgets);
 
-      // Long-press forces the age picker so families can override the stage
-      // for multi-age siblings.
+      // Long-press no longer opens an age picker — children only access their
+      // own age's subjects.
       _goHome(tester);
       await tester.pumpAndSettle();
       await _scrollHomeTo(tester, math);
       await tester.longPress(math);
       await tester.pumpAndSettle();
-      expect(find.text('How old are you?'), findsOneWidget);
-
-      // Pick the first offered age band -> drills into that subject's detail
-      // screen, which shows the chosen stage/age ("Stage N · Ages …").
-      await tester.tap(find.textContaining('Ages ').first);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Stage '), findsWidgets);
+      expect(find.text('How old are you?'), findsNothing);
 
       await store.close();
     });

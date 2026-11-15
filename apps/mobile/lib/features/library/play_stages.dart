@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/watoto_theme.dart';
+import '../../core/widgets/illustrated_art.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'circuit_figures.dart';
 import 'content_lexicon.dart';
@@ -706,7 +707,7 @@ class AnswerPictureDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glyphChild = Text(glyph, style: TextStyle(fontSize: size * 0.55));
+    final glyphChild = IllustratedGlyph(glyph: glyph, size: size * 0.72);
     return Container(
       width: size,
       height: size,
@@ -1398,7 +1399,7 @@ class DragStageState extends State<DragStage> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              _done ? '✅' : '🧺',
+              _done ? '✅' : '🎯',
               style: const TextStyle(fontSize: 44),
             ),
           ),

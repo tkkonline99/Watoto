@@ -368,7 +368,7 @@ class OfflineStore {
   }
 
   /// Deliberate PIN change. Returns false when [currentPin] is wrong; throws
-  /// if [newPin] is not 4–6 digits.
+  /// if [newPin] is not 4 digits.
   Future<bool> changePin({
     required String currentPin,
     required String newPin,
@@ -451,7 +451,7 @@ class OfflineStore {
   /// (password and/or parent gate).
   Future<void> resetPin(String newPin) async {
     final digits = newPin.replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 4 || digits.length > 6) {
+    if (digits.length != 4) {
       throw const StoreError(StoreErrorCode.pinFormat);
     }
     await setPin(digits);
@@ -568,6 +568,22 @@ class OfflineStore {
         .toList();
     ops.sort((a, b) => a.clientUpdatedAt.compareTo(b.clientUpdatedAt));
     return ops;
+  }
+
+  /// Enqueues an arbitrary offline sync op (e.g. classroom focus or creative
+  /// habitat/gallery state) for reliable background sync.
+  Future<void> enqueueCustomSync(
+    String opType,
+    Map<String, dynamic> payload,
+  ) {
+    return _enqueue(
+      SyncOp(
+        clientOpId: _uuid.v4(),
+        opType: opType,
+        payload: payload,
+        clientUpdatedAt: DateTime.now().toUtc(),
+      ),
+    );
   }
 
   /// Records a lesson completion for [childId] and enqueues the sync op.

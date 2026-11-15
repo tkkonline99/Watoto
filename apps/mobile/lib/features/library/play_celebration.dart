@@ -10,7 +10,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/audio/sound_effects.dart';
 import '../../core/offline/offline_providers.dart';
+import '../../core/state/accessibility_settings.dart';
 import '../../core/theme/watoto_theme.dart';
+import '../../core/widgets/confetti_burst.dart';
 import '../../core/widgets/mascot_widget.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../gamification/achievements_sheet.dart' show badgeLabel;
@@ -151,12 +153,14 @@ class CelebrationState extends ConsumerState<Celebration> {
     return Scaffold(
       body: SafeArea(
         // Scroll-safe at large text sizes.
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                 if (!brief)
                   MascotWidget(
                     mood: MascotMood.cheer,
@@ -257,6 +261,11 @@ class CelebrationState extends ConsumerState<Celebration> {
               ],
             ),
           ),
+        ),
+            if (!brief &&
+                !ref.watch(accessibilitySettingsProvider).calmMode)
+              const Positioned.fill(child: ConfettiBurst()),
+          ],
         ),
       ),
     );

@@ -54,6 +54,17 @@ class SoundEffects {
   /// calling it, so all 594 story pages in the library turned in silence. It
   /// was the only sound the app shipped and never played.
   Future<void> page() => _play('audio/sfx/page.wav');
+
+  /// Soft warm chime when entering a storybook or calm creative scene,
+  /// respecting the parent's `story_ambient_v1` preference.
+  Future<void> ambientChime() async {
+    if (!_enabled) return;
+    final store = _ref.read(offlineStoreProvider);
+    if (store.getCustomSetting('story_ambient_v1') == '0') return;
+    try {
+      await _backend.play('audio/sfx/star.wav', 0.28);
+    } catch (_) {}
+  }
 }
 
 final soundEffectsProvider = Provider<SoundEffects>(SoundEffects.new);

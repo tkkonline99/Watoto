@@ -665,7 +665,7 @@ class _PinField extends StatelessWidget {
       enableSuggestions: false,
       autocorrect: false,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      maxLength: 6,
+      maxLength: 4,
       style: const TextStyle(fontSize: 18, letterSpacing: 4),
       decoration: _fieldDecoration(null).copyWith(errorText: errorText),
     );

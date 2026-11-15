@@ -41,10 +41,11 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
     final defaultStage = child == null
         ? 1
         : stageForChild(child, store).stage;
-    // Clamped so a stage saved by a build with a higher [maxPublishedStage]
-    // cannot select a chip that is no longer in the row.
-    final selected =
-        (_selectedStage ?? defaultStage).clamp(1, maxPublishedStage).toInt();
+    // When a child profile is active, lock the curriculum view to their age
+    // stage so they only see and access subjects for their own age.
+    final selected = child != null
+        ? defaultStage.clamp(1, maxPublishedStage).toInt()
+        : (_selectedStage ?? defaultStage).clamp(1, maxPublishedStage).toInt();
     final stage = curriculumStages[selected - 1];
 
     return Scaffold(
@@ -66,11 +67,12 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _StageSelector(
-              selected: selected,
-              childStage: defaultStage,
-              onSelect: (s) => setState(() => _selectedStage = s),
-            ),
+            if (child == null)
+              _StageSelector(
+                selected: selected,
+                childStage: defaultStage,
+                onSelect: (s) => setState(() => _selectedStage = s),
+              ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),

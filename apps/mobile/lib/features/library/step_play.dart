@@ -769,7 +769,9 @@ String resolveDragMode({
   if (a.contains('order') ||
       a.contains('sequence') ||
       i.contains('order') ||
-      RegExp(r'\b(order|sequence|mpangilio|ordre)\b').hasMatch(n)) {
+      RegExp(
+        r'\b(order|sequence|line up|arrange|sort|top|bottom|first|last|middle|big to small|small.*big|mpangilio|ordre|juu|chini|kwanza|mwisho|haut|bas|premier|dernier|ranger)\b',
+      ).hasMatch(n)) {
     return 'order';
   }
   return 'basket';

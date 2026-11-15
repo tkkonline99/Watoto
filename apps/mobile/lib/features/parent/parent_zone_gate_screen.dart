@@ -163,7 +163,7 @@ class _ParentZoneGateScreenState extends ConsumerState<ParentZoneGateScreen> {
                   autocorrect: false,
                   inputFormatters:
                       usePin ? [FilteringTextInputFormatter.digitsOnly] : null,
-                  maxLength: usePin ? 6 : null,
+                  maxLength: usePin ? 4 : null,
                   textAlign: usePin ? TextAlign.center : TextAlign.start,
                   autofocus: true,
                   onSubmitted: (_) => _submit(),

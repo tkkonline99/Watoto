@@ -81,5 +81,9 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Watoto uses the microphone only when a child taps Read Aloud Practice so they can practice speaking words.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Watoto uses on-device speech recognition to check Read Aloud Practice words without saving audio.</string>
 </dict>
 </plist>
