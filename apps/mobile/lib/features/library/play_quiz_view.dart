@@ -308,6 +308,11 @@ class QuizViewState extends ConsumerState<QuizView> {
     final origQ = _origQuestionIndices.length > _q
         ? _origQuestionIndices[_q]
         : _q;
+    final optionAssetsDistinct = question.options.every(
+          (o) => o.asset != null && o.asset!.trim().isNotEmpty,
+        ) &&
+        question.options.map((o) => o.asset!.trim()).toSet().length ==
+            question.options.length;
     return Scaffold(
       appBar: playAppBar(
         context,
@@ -376,13 +381,25 @@ class QuizViewState extends ConsumerState<QuizView> {
                           child: Row(
                             children: [
                               // Illustrate concrete answers ("Ball" → ⚽, "The dog" → 🐶)
-                              // from the English source label (skipping reading-decoding quizzes).
+                              // from the English source label (skipping reading-decoding quizzes),
+                              // or fall back to each option's declared asset when distinct.
                               if (_quizOptionPicture(question.options[i].label)
                                       case final pic?
                                   when !widget.item.reading) ...[
                                 AnswerPictureDisc(
                                   glyph: pic.glyph,
                                   photoAsset: pic.photo,
+                                  size: 44,
+                                ),
+                                const SizedBox(width: 14),
+                              ] else if (optionAssetsDistinct) ...[
+                                AnswerPictureDisc(
+                                  glyph: illustrationFor(
+                                        question.options[i].label,
+                                      ) ??
+                                      '⭐',
+                                  photoAsset:
+                                      'assets/images/${question.options[i].asset!.trim()}',
                                   size: 44,
                                 ),
                                 const SizedBox(width: 14),

@@ -11,50 +11,71 @@
  *   GOOGLE_PACKAGE_NAME  (+ a service account with Play access via GOOGLE_APPLICATION_CREDENTIALS)
  */
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
-import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import * as crypto from "node:crypto";
 import { GoogleAuth } from "google-auth-library";
 
 // Mirrors backend/products.json — keep in sync.
-const PRODUCTS: Record<string, { tier: string; periodDays: number }> = {
+export const PRODUCTS: Record<string, { tier: string; periodDays: number }> = {
   "watoto.premium.monthly": { tier: "premium", periodDays: 30 },
   "watoto.premium.annual": { tier: "premium", periodDays: 365 },
 };
 
-const CREDIT_PACKS: Record<string, { credits: number; amountCents: number; name: string }> = {
-  "watoto.credits.10": { credits: 10, amountCents: 199, name: "Watoto 10 Play Credits" },
-  "watoto.credits.30": { credits: 30, amountCents: 499, name: "Watoto 30 Play Credits" },
-  "watoto.credits.100": { credits: 100, amountCents: 1299, name: "Watoto 100 Play Credits" },
-};
-
-function b64urlJson(segment: string): any {
+export function b64urlJson(segment: string): any {
   return JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
 }
 
-function derB64ToPem(derB64: string): string {
-  const lines = derB64.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
-  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----`;
+/**
+ * SHA-256 fingerprint of Apple Root CA - G3, the anchor for every App Store
+ * signed payload (https://www.apple.com/certificateauthority/). Overridable via
+ * APPLE_ROOT_CA_SHA256 so tests (or a future Apple root rotation) can supply
+ * their own anchor without a code change.
+ */
+export const APPLE_ROOT_CA_G3_SHA256 =
+  "63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79";
+
+/**
+ * Walk an x5c chain leaf → intermediate → root: each certificate must be
+ * issued and signed by the next, all must be inside their validity window,
+ * and the last must be the pinned Apple root. Without this, a JWS carrying a
+ * self-signed leaf would "verify" against its own key.
+ */
+export function verifyX5cChain(x5c: string[], now: Date = new Date()): crypto.X509Certificate {
+  if (x5c.length < 2) throw new Error("JWS x5c chain too short");
+  const certs = x5c.map((b64) => new crypto.X509Certificate(Buffer.from(b64, "base64")));
+  for (const c of certs) {
+    if (now < new Date(c.validFrom) || now > new Date(c.validTo)) {
+      throw new Error(`JWS certificate outside validity window: ${c.subject}`);
+    }
+  }
+  for (let i = 0; i < certs.length - 1; i++) {
+    const child = certs[i], parent = certs[i + 1];
+    if (!child.checkIssued(parent) || !child.verify(parent.publicKey)) {
+      throw new Error("JWS certificate chain is broken");
+    }
+  }
+  const root = certs[certs.length - 1];
+  const pinned = (process.env.APPLE_ROOT_CA_SHA256 || APPLE_ROOT_CA_G3_SHA256).toUpperCase();
+  if (root.fingerprint256.toUpperCase() !== pinned) {
+    throw new Error("JWS chain does not end at the Apple root CA");
+  }
+  return certs[0];
 }
 
 /**
- * Decode + optionally verify an Apple JWS (`x5c` chain + optional Root CA G3 pinning).
+ * Decode + verify an Apple JWS (x5c chain).
  *
- * When `APPLE_JWS_REQUIRE_VERIFY=true` (recommended in production):
- *  1. Validates `x5c` certificate validity windows and signatures (`leaf -> ... -> root`).
- *  2. If `APPLE_ROOT_CA_G3_PEM` (or `opts.rootCaPem`) is provided, pins the chain
- *     to that trusted root certificate.
- *  3. Verifies the ES256 JWS signature against the leaf certificate public key.
+ * Verification is ON by default: the x5c chain must lead to the pinned Apple
+ * Root CA G3 and the leaf key must verify the ES256 signature. Set
+ * APPLE_JWS_REQUIRE_VERIFY=false only for local emulator work.
  */
-export function decodeJWS(
-  jws: string,
-  opts?: { requireVerify?: boolean; rootCaPem?: string }
-): any {
+export function decodeJWS(jws: string, opts?: { requireVerify?: boolean }): any {
   const parts = jws.split(".");
   if (parts.length !== 3) throw new Error("Invalid JWS compact serialization");
   const [headerB64, payloadB64, sigB64] = parts;
   const header = b64urlJson(headerB64);
   const requireVerify =
-    opts?.requireVerify ?? process.env.APPLE_JWS_REQUIRE_VERIFY === "true";
+    opts?.requireVerify ?? process.env.APPLE_JWS_REQUIRE_VERIFY !== "false";
 
   if (requireVerify) {
     const x5c: string[] | undefined = header.x5c;
@@ -64,43 +85,7 @@ export function decodeJWS(
     if (header.alg !== "ES256") {
       throw new Error(`Unsupported JWS alg: ${header.alg}`);
     }
-
-    const certs = x5c.map((der) => new crypto.X509Certificate(derB64ToPem(der)));
-    const now = Date.now();
-    for (const cert of certs) {
-      const from = Date.parse(cert.validFrom);
-      const to = Date.parse(cert.validTo);
-      if (Number.isFinite(from) && now < from) {
-        throw new Error("JWS certificate is not yet valid");
-      }
-      if (Number.isFinite(to) && now > to) {
-        throw new Error("JWS certificate has expired");
-      }
-    }
-
-    // Walk x5c chain: each certificate must be issued & signed by the next.
-    for (let i = 0; i < certs.length - 1; i++) {
-      const child = certs[i];
-      const issuer = certs[i + 1];
-      if (!child.checkIssued(issuer) || !child.verify(issuer.publicKey)) {
-        throw new Error("JWS x5c certificate chain verification failed");
-      }
-    }
-
-    // Pin to Apple Root CA G3 when configured.
-    const rootPem = (opts?.rootCaPem ?? process.env.APPLE_ROOT_CA_G3_PEM)?.trim();
-    if (rootPem) {
-      const rootCert = new crypto.X509Certificate(rootPem);
-      const top = certs[certs.length - 1];
-      const isSameRoot = top.fingerprint256 === rootCert.fingerprint256;
-      const isSignedByRoot =
-        top.checkIssued(rootCert) && top.verify(rootCert.publicKey);
-      if (!isSameRoot && !isSignedByRoot) {
-        throw new Error("JWS x5c chain is not anchored to pinned Apple Root CA");
-      }
-    }
-
-    const leafKey = certs[0].publicKey;
+    const leafKey = verifyX5cChain(x5c).publicKey;
     const signingInput = `${headerB64}.${payloadB64}`;
     const sig = Buffer.from(sigB64, "base64url");
     // Apple uses IEEE-P1363 (r||s) for ES256 in many payloads.
@@ -141,11 +126,27 @@ function appleBearer(): string {
   return `${signingInput}.${sig.toString("base64url")}`;
 }
 
-async function verifyApple(transactionId: string): Promise<{ productId: string; expiryMs: number; uid?: string }> {
-  const host = "https://api.storekit.itunes.apple.com"; // sandbox: api.storekit-sandbox.itunes.apple.com
-  const res = await fetch(`${host}/inApps/v1/subscriptions/${transactionId}`, {
-    headers: { Authorization: `Bearer ${appleBearer()}` },
-  });
+const APPLE_PROD_HOST = "https://api.storekit.itunes.apple.com";
+const APPLE_SANDBOX_HOST = "https://api.storekit-sandbox.itunes.apple.com";
+
+export async function verifyApple(transactionId: string): Promise<{ productId: string; expiryMs: number; uid?: string }> {
+  const token = appleBearer();
+  const encodedId = encodeURIComponent(transactionId);
+  const prodUrl = `${APPLE_PROD_HOST}/inApps/v1/subscriptions/${encodedId}`;
+  const sandboxUrl = `${APPLE_SANDBOX_HOST}/inApps/v1/subscriptions/${encodedId}`;
+
+  let res = await fetch(
+    process.env.APPLE_USE_SANDBOX === "true" ? sandboxUrl : prodUrl,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  // App Store Review tests production builds against the sandbox StoreKit
+  // environment (Guideline 2.1). Fall back to sandbox when production returns
+  // 404 / 400 (transaction not found in production).
+  if (!res.ok && process.env.APPLE_USE_SANDBOX !== "true" && (res.status === 404 || res.status === 400)) {
+    res = await fetch(sandboxUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
   if (!res.ok) throw new HttpsError("permission-denied", `Apple verification failed (${res.status}).`);
   const body: any = await res.json();
   const item = body.data?.[0]?.lastTransactions?.[0];
@@ -162,10 +163,10 @@ async function googleAccessToken(): Promise<string> {
   return t.token as string;
 }
 
-async function verifyGoogle(purchaseToken: string): Promise<{ productId: string; expiryMs: number; uid?: string }> {
+export async function verifyGoogle(purchaseToken: string): Promise<{ productId: string; expiryMs: number; uid?: string }> {
   const pkg = process.env.GOOGLE_PACKAGE_NAME;
   const res = await fetch(
-    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/purchases/subscriptionsv2/tokens/${purchaseToken}`,
+    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
     { headers: { Authorization: `Bearer ${await googleAccessToken()}` } }
   );
   if (!res.ok) throw new HttpsError("permission-denied", `Google verification failed (${res.status}).`);
@@ -180,6 +181,26 @@ async function verifyGoogle(purchaseToken: string): Promise<{ productId: string;
 }
 
 /**
+ * Validate a decoded store verification result against the calling user and
+ * requested product before granting entitlement.
+ */
+export function assertReceiptMatchesCaller(
+  result: { productId: string; expiryMs: number; uid?: string },
+  callerUid: string,
+  expectedProductId?: string,
+): void {
+  if (!PRODUCTS[result.productId]) {
+    throw new HttpsError("failed-precondition", "Unknown product.");
+  }
+  if (expectedProductId && expectedProductId !== result.productId) {
+    throw new HttpsError("failed-precondition", "Product ID mismatch.");
+  }
+  if (result.uid && result.uid !== callerUid) {
+    throw new HttpsError("permission-denied", "Receipt belongs to a different account.");
+  }
+}
+
+/**
  * verifyPurchase — called by the client right after a store purchase.
  * data: { platform: "apple" | "google"; receipt: string; productId: string }
  *   receipt = Apple transactionId or Google purchaseToken.
@@ -189,14 +210,14 @@ export const verifyPurchase = onCall(async (req) => {
   if (!uid) throw new HttpsError("unauthenticated", "Sign in as the account holder.");
   const platform = req.data?.platform;
   const receipt = String(req.data?.receipt ?? "");
+  const expectedProductId = req.data?.productId ? String(req.data.productId) : undefined;
   if (!receipt) throw new HttpsError("invalid-argument", "receipt is required.");
 
-  const v = (platform === "apple" || platform === "ios") ? await verifyApple(receipt)
+  const result = (platform === "apple" || platform === "ios") ? await verifyApple(receipt)
           : (platform === "google" || platform === "android") ? await verifyGoogle(receipt)
           : (() => { throw new HttpsError("invalid-argument", "Unknown platform."); })();
-  const result = await v;
 
-  if (!PRODUCTS[result.productId]) throw new HttpsError("failed-precondition", "Unknown product.");
+  assertReceiptMatchesCaller(result, uid, expectedProductId);
   const active = result.expiryMs > Date.now();
   await setEntitlement(uid, active ? "premium" : "free", active ? result.expiryMs : null);
   return { ok: true, plan: active ? "premium" : "free", entitlementExpiry: result.expiryMs };
@@ -237,139 +258,4 @@ export const googleNotifications = onRequest(async (request, response) => {
     console.error("google notification error", e);
     response.status(400).send("bad notification");
   }
-});
-
-// ---- Stripe: Credit & Debit Card Checkout (deposits to linked checking/savings) ----
-
-/**
- * Verifies a `Stripe-Signature` header (`t=<ts>,v1=<hmac>`) against [rawBody].
- */
-export function verifyStripeSignature(
-  rawBody: Buffer | string,
-  sigHeader: string,
-  webhookSecret: string,
-  toleranceSec = 300
-): boolean {
-  const parts = sigHeader.split(",").map((p) => p.trim());
-  const timestamp = parts.find((p) => p.startsWith("t="))?.slice(2);
-  const v1 = parts.find((p) => p.startsWith("v1="))?.slice(3);
-  if (!timestamp || !v1) return false;
-
-  const tsNum = Number(timestamp);
-  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > toleranceSec) {
-    return false;
-  }
-
-  const payload = `${timestamp}.${Buffer.isBuffer(rawBody) ? rawBody.toString("utf8") : rawBody}`;
-  const expected = crypto
-    .createHmac("sha256", webhookSecret)
-    .update(payload)
-    .digest("hex");
-
-  const a = Buffer.from(v1, "hex");
-  const b = Buffer.from(expected, "hex");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-/**
- * Creates a Stripe Checkout Session for buying Play Credits with a credit/debit card.
- * Payouts settle directly into the checking or savings account linked in Stripe.
- */
-export const createCreditCheckoutSession = onCall(async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Sign in as the account holder.");
-
-  const productId = String(req.data?.productId ?? "");
-  const pack = CREDIT_PACKS[productId];
-  if (!pack) throw new HttpsError("invalid-argument", "Unknown credit pack.");
-
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey) {
-    throw new HttpsError("failed-precondition", "Stripe card checkout is not configured.");
-  }
-
-  const successUrl = String(req.data?.successUrl ?? "https://watoto.app/credits?status=success");
-  const cancelUrl = String(req.data?.cancelUrl ?? "https://watoto.app/credits?status=cancel");
-
-  const form = new URLSearchParams({
-    mode: "payment",
-    "payment_method_types[0]": "card",
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    client_reference_id: uid,
-    "line_items[0][price_data][currency]": "usd",
-    "line_items[0][price_data][unit_amount]": String(pack.amountCents),
-    "line_items[0][price_data][product_data][name]": pack.name,
-    "line_items[0][quantity]": "1",
-    "metadata[uid]": uid,
-    "metadata[productId]": productId,
-    "metadata[credits]": String(pack.credits),
-  });
-
-  const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: form.toString(),
-  });
-
-  if (!stripeRes.ok) {
-    throw new HttpsError("internal", `Stripe session creation failed (${stripeRes.status}).`);
-  }
-
-  const session = (await stripeRes.json()) as { id?: string; url?: string };
-  return { ok: true, sessionId: session.id, checkoutUrl: session.url };
-});
-
-/**
- * Stripe webhook handler → idempotently adds purchased Play Credits to Firestore.
- */
-export const stripeWebhook = onRequest(async (request, response) => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  const sigHeader = String(request.headers["stripe-signature"] ?? "");
-  const rawBody = request.rawBody ?? JSON.stringify(request.body ?? {});
-
-  if (!secret || !verifyStripeSignature(rawBody, sigHeader, secret)) {
-    response.status(400).send("invalid signature");
-    return;
-  }
-
-  const event = request.body as {
-    type?: string;
-    data?: {
-      object?: {
-        id?: string;
-        payment_status?: string;
-        client_reference_id?: string;
-        metadata?: { uid?: string; productId?: string; credits?: string };
-      };
-    };
-  };
-
-  if (event.type === "checkout.session.completed") {
-    const session = event.data?.object;
-    const uid = session?.metadata?.uid ?? session?.client_reference_id;
-    const credits = Number(session?.metadata?.credits ?? 0);
-    if (uid && session?.id && session.payment_status === "paid" && credits > 0) {
-      const db = getFirestore();
-      const accRef = db.collection("accounts").doc(uid);
-      const purchaseRef = accRef.collection("creditPurchases").doc(session.id);
-
-      await db.runTransaction(async (tx) => {
-        const existing = await tx.get(purchaseRef);
-        if (existing.exists) return;
-        tx.set(purchaseRef, {
-          productId: session.metadata?.productId ?? "unknown",
-          credits,
-          provider: "stripe_card",
-          createdAt: FieldValue.serverTimestamp(),
-        });
-        tx.set(accRef, { playCredits: FieldValue.increment(credits) }, { merge: true });
-      });
-    }
-  }
-
-  response.status(200).json({ received: true });
 });

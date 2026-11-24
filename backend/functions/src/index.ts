@@ -13,13 +13,13 @@ import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp, QueryDocumentSnapshot } from "firebase-admin/firestore";
 
 initializeApp();
 const db = getFirestore();
 
-const GRACE_DAYS = 14;            // soft-delete grace before hard purge (see runbook)
-const POLICY_VERSION = "2026-06"; // bump when PRIVACY_POLICY.md/TOS change materially
+export const GRACE_DAYS = 14;               // soft-delete grace before hard purge (see runbook)
+export const POLICY_VERSION = "2026-06-01"; // aligned with publish_config.dart consentPolicyVersionLabel
 
 function requireAuth(req: { auth?: { uid?: string } }): string {
   const uid = req.auth?.uid;
@@ -65,7 +65,7 @@ export const exportAccountData = onCall(async (req) => {
     profiles.push({
       id: p.id,
       profile: p.data(),
-      progress: progressSnap.docs.map((d) => ({ itemId: d.id, ...d.data() })),
+      progress: progressSnap.docs.map((d: QueryDocumentSnapshot) => ({ itemId: d.id, ...d.data() })),
     });
   }
   const consentsSnap = await accRef.collection("consents").get();
@@ -74,7 +74,7 @@ export const exportAccountData = onCall(async (req) => {
     exportedAt: new Date().toISOString(),
     account: acc.data(),
     profiles,
-    consents: consentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    consents: consentsSnap.docs.map((d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() })),
   };
 });
 
@@ -109,7 +109,7 @@ export const hardDeleteExpiredAccounts = onSchedule("every 24 hours", async () =
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code !== "auth/user-not-found") {
-        throw err;
+        console.error(JSON.stringify({ event: "auth_delete_error", uid: doc.id, code }));
       }
     }
     console.log(JSON.stringify({ event: "account_purged", uid: doc.id, at: now.toDate().toISOString() }));
