@@ -359,7 +359,14 @@ class _LessonViewState extends ConsumerState<_LessonView> {
       _combo++;
       _shownAnswer = answer;
     });
-    ref.read(soundEffectsProvider).correct();
+    final cues = widget.item.audioCues;
+    if (cues.isNotEmpty) {
+      unawaited(
+        ref.read(soundEffectsProvider).playCue(cues[_step % cues.length]),
+      );
+    } else {
+      ref.read(soundEffectsProvider).correct();
+    }
     final lang = ref.read(localeProvider).languageCode;
     final step = _step;
     final feedbackSpoken = () async {

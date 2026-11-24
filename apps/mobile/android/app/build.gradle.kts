@@ -44,7 +44,8 @@ android {
         applicationId = "app.watoto.watoto_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Firebase Auth 5.x requires minSdk >= 23.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -69,6 +70,10 @@ android {
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
+                logger.warn(
+                    "WATOTO RELEASE WARNING: No upload keystore found (android/key.properties or ANDROID_KEYSTORE_*). " +
+                    "Falling back to debug signing — Google Play will reject this bundle."
+                )
                 signingConfigs.getByName("debug")
             }
         }

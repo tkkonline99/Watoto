@@ -1354,15 +1354,28 @@ class _VoicePackCardState extends ConsumerState<_VoicePackCard> {
       final count = await svc.downloadAndInstall(langCode);
       ref.read(voicePackTickProvider.notifier).state++;
       if (!mounted) return;
+      final locale = ref.read(localeProvider).languageCode;
+      final okMsg = switch (locale) {
+        'sw' => 'Kifurushi cha sauti ($langCode) kimesakinishwa ($count).',
+        'fr' => 'Pack vocal ($langCode) installé ($count extraits).',
+        _ => 'Installed $langCode neural voice pack ($count clips).',
+      };
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Installed $langCode neural voice pack ($count clips)'),
-        ),
+        SnackBar(content: Text(okMsg)),
       );
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
+      final locale = ref.read(localeProvider).languageCode;
+      final errMsg = switch (locale) {
+        'sw' =>
+          'Imeshindwa kupakua kifurushi cha sauti. Sauti ya kifaa itaendelea kutumika.',
+        'fr' =>
+          'Téléchargement indisponible pour le moment. La voix de l’appareil reste active.',
+        _ =>
+          'Voice pack unavailable right now. On-device voice narration remains active.',
+      };
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Voice pack download failed: $e')),
+        SnackBar(content: Text(errMsg)),
       );
     } finally {
       if (mounted) setState(() => _busyLang = null);

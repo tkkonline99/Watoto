@@ -55,6 +55,19 @@ class SoundEffects {
   /// was the only sound the app shipped and never played.
   Future<void> page() => _play('audio/sfx/page.wav');
 
+  /// Plays a bundled lesson/story audio cue (e.g. `audio/s01/twinkle.mp3`).
+  Future<void> playCue(String assetRef, {double volume = 0.55}) async {
+    if (!_enabled || assetRef.isEmpty) return;
+    final key = assetRef.startsWith('assets/')
+        ? assetRef.substring('assets/'.length)
+        : assetRef;
+    try {
+      await _backend.play(key, volume);
+    } catch (_) {
+      // No audio device / plugin (desktop, tests) — stay silent.
+    }
+  }
+
   /// Soft warm chime when entering a storybook or calm creative scene,
   /// respecting the parent's `story_ambient_v1` preference.
   Future<void> ambientChime() async {
@@ -64,6 +77,15 @@ class SoundEffects {
     try {
       await _backend.play('audio/sfx/star.wav', 0.28);
     } catch (_) {}
+  }
+
+  /// Plays a story's declared ambient/intro audio cue at a gentle volume,
+  /// respecting the parent's `story_ambient_v1` preference.
+  Future<void> ambientCue(String assetRef) async {
+    if (!_enabled || assetRef.isEmpty) return;
+    final store = _ref.read(offlineStoreProvider);
+    if (store.getCustomSetting('story_ambient_v1') == '0') return;
+    await playCue(assetRef, volume: 0.35);
   }
 }
 

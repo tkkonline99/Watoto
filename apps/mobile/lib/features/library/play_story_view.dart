@@ -56,7 +56,12 @@ class StoryViewState extends ConsumerState<StoryView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(ref.read(soundEffectsProvider).ambientChime());
+      final cues = widget.item.audioCues;
+      if (cues.isNotEmpty) {
+        unawaited(ref.read(soundEffectsProvider).ambientCue(cues.first));
+      } else {
+        unawaited(ref.read(soundEffectsProvider).ambientChime());
+      }
       _speakPage();
     });
   }

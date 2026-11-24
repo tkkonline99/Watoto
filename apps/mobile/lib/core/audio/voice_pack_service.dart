@@ -23,6 +23,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../offline/offline_providers.dart';
 
+/// Set `--dart-define=WATOTO_VOICE_PACKS_ENABLED=false` to hide the Parent Zone
+/// voice-pack downloader if the release host is not yet public (prevents 404s
+/// during App Store / Play Store review; on-device TTS still runs).
+const voicePacksEnabled = bool.fromEnvironment(
+  'WATOTO_VOICE_PACKS_ENABLED',
+  defaultValue: true,
+);
+
 /// Default GitHub Release base URL hosting `en.zip`, `sw.zip`, `fr.zip`, and
 /// `voice_pack_index.json`. Overridable via `--dart-define=WATOTO_VOICE_PACK_BASE_URL=...`.
 const defaultVoicePackBaseUrl = String.fromEnvironment(
@@ -84,8 +92,9 @@ class VoicePackService {
   final Map<String, Set<String>> _installedKeys = {};
   final Set<String> _downloading = {};
 
-  /// Supported on native targets (iOS, Android, macOS, Windows, Linux).
-  bool get isSupported => !kIsWeb;
+  /// Supported on native targets (iOS, Android, macOS, Windows, Linux) when
+  /// enabled via `WATOTO_VOICE_PACKS_ENABLED`.
+  bool get isSupported => !kIsWeb && voicePacksEnabled;
 
   bool isDownloading(String langCode) => _downloading.contains(langCode);
 

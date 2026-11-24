@@ -80,6 +80,18 @@ flutter:
     - assets/legal/
     - assets/licenses/
     - assets/audio/sfx/
+    # Stage-specific lesson/story audio cues (non-recursive like images below).
+    # Verified by test/media_assets_test.dart so a forgotten stage fails CI.
+    - assets/audio/s01/
+    - assets/audio/s02/
+    - assets/audio/s03/
+    - assets/audio/s04/
+    - assets/audio/s05/
+    - assets/audio/s06/
+    - assets/audio/s07/
+    - assets/audio/s08/
+    - assets/audio/s09/
+    - assets/audio/s10/
     - assets/guides/
     - assets/images/
     # Asset directories are NOT recursive: without a line per stage the

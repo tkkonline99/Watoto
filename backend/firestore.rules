@@ -76,20 +76,30 @@ service cloud.firestore {
 
     // ---- classroom focus playlists (teacher writes, signed-in devices read) ----
     match /classrooms/{classCode} {
+      function validClassroom() {
+        return incoming().ownerUid == request.auth.uid
+               && incoming().classCode is string
+               && incoming().focusSubject is string;
+      }
       allow read: if signedIn();
-      allow create, update: if signedIn()
-                            && incoming().ownerUid == request.auth.uid
-                            && incoming().classCode is string
-                            && incoming().focusSubject is string;
+      allow create: if signedIn() && validClassroom();
+      allow update: if signedIn()
+                    && existing().ownerUid == request.auth.uid
+                    && validClassroom();
       allow delete: if signedIn() && existing().ownerUid == request.auth.uid;
 
       // Student check-ins (no child PII; nickname + completedCount only)
       match /roster/{studentId} {
+        function validRosterEntry() {
+          return incoming().accountUid == request.auth.uid
+                 && incoming().nickname is string
+                 && incoming().nickname.size() <= 30;
+        }
         allow read: if signedIn();
-        allow create, update: if signedIn()
-                              && incoming().accountUid == request.auth.uid
-                              && incoming().nickname is string
-                              && incoming().nickname.size() <= 30;
+        allow create: if signedIn() && validRosterEntry();
+        allow update: if signedIn()
+                      && existing().accountUid == request.auth.uid
+                      && validRosterEntry();
       }
     }
 

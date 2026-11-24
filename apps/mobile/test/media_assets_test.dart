@@ -173,4 +173,39 @@ void main() {
       );
     });
   });
+
+  group('stage audio cues', () {
+    test('every declared item audio cue is in the asset bundle', () async {
+      final raw = await rootBundle.loadString(
+        'assets/content/watoto_content_library.json',
+      );
+      final content =
+          (jsonDecode(raw) as Map<String, dynamic>)['content'] as List;
+      final refs = <String>{};
+      for (final item in content.cast<Map<String, dynamic>>()) {
+        for (final asset
+            in (item['assets'] as List? ?? []).cast<Map<String, dynamic>>()) {
+          if (asset['type'] != 'audio') continue;
+          final ref = asset['ref'] as String?;
+          if (ref != null && ref.isNotEmpty) refs.add(ref);
+        }
+      }
+      expect(refs, isNotEmpty, reason: 'no item declares an audio cue');
+      for (final ref in refs) {
+        final data = await rootBundle.load('assets/$ref');
+        expect(data.lengthInBytes, greaterThan(100), reason: 'empty: $ref');
+      }
+    });
+
+    test('lesson and story players wire item audio cues', () {
+      final lessonSrc = File(
+        'lib/features/library/library_play_screen.dart',
+      ).readAsStringSync();
+      final storySrc = File(
+        'lib/features/library/play_story_view.dart',
+      ).readAsStringSync();
+      expect(lessonSrc, contains('playCue'));
+      expect(storySrc, contains('ambientCue'));
+    });
+  });
 }

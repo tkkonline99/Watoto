@@ -65,3 +65,26 @@ test("progress writes are last-write-wins by updatedAt", async () => {
   await assertSucceeds(setDoc(pr, { status: "completed", updatedAt: Timestamp.fromMillis(2000) }));
   await assertFails(setDoc(pr, { status: "stale", updatedAt: Timestamp.fromMillis(1000) }));
 });
+
+test("classroom owner can update their classroom, but another user cannot hijack it", async () => {
+  const ownerDb = asUser(PARENT);
+  const otherDb = asUser(OTHER);
+  const roomRef = doc(ownerDb, "classrooms/ROOM01");
+  await assertSucceeds(setDoc(roomRef, { ownerUid: PARENT, classCode: "ROOM01", focusSubject: "math" }));
+  await assertSucceeds(setDoc(roomRef, { ownerUid: PARENT, classCode: "ROOM01", focusSubject: "science" }));
+  await assertFails(
+    setDoc(doc(otherDb, "classrooms/ROOM01"), { ownerUid: OTHER, classCode: "ROOM01", focusSubject: "hijacked" }),
+  );
+});
+
+test("roster entry owner can update their check-in, but another user cannot overwrite it", async () => {
+  const parentDb = asUser(PARENT);
+  const otherDb = asUser(OTHER);
+  await assertSucceeds(
+    setDoc(doc(parentDb, "classrooms/ROOM02"), { ownerUid: PARENT, classCode: "ROOM02", focusSubject: "reading" }),
+  );
+  const entryPath = "classrooms/ROOM02/roster/student1";
+  await assertSucceeds(setDoc(doc(parentDb, entryPath), { accountUid: PARENT, nickname: "Amani" }));
+  await assertSucceeds(setDoc(doc(parentDb, entryPath), { accountUid: PARENT, nickname: "Amani K" }));
+  await assertFails(setDoc(doc(otherDb, entryPath), { accountUid: OTHER, nickname: "Spoofed" }));
+});

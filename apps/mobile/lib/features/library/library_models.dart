@@ -99,6 +99,7 @@ class LibraryItem {
     this.questions = const [],
     this.pages = const [],
     this.recap = const [],
+    this.audioCues = const [],
   });
 
   final String id;
@@ -116,6 +117,9 @@ class LibraryItem {
   /// Authored recap questions, when the lesson carries its own.
   final List<RecapItem> recap;
 
+  /// Stage-specific audio cues declared in `assets` (`type == 'audio'`).
+  final List<String> audioCues;
+
   final List<LessonStep> steps; // lesson
   final List<LibQuestion> questions; // quiz
   final List<LibPage> pages; // story
@@ -129,6 +133,12 @@ class LibraryItem {
 
   factory LibraryItem.fromJson(Map<String, dynamic> j) {
     final type = LibraryType.values.byName(j['type'] as String);
+    final audioCues = ((j['assets'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((a) => a['type'] == 'audio')
+        .map((a) => a['ref'] as String? ?? '')
+        .where((r) => r.isNotEmpty)
+        .toList(growable: false);
     return LibraryItem(
       id: j['id'] as String,
       stage: j['stage'] as int,
@@ -153,6 +163,7 @@ class LibraryItem {
       recap: ((j['recap'] as List?) ?? const [])
           .map((r) => RecapItem.fromJson(r as Map<String, dynamic>))
           .toList(),
+      audioCues: audioCues,
     );
   }
 }
