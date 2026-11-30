@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../domain/rules/review.dart';
+import '../../features/auth/auth_service.dart';
 import '../offline/offline_providers.dart';
 
 /// Optional HTTPS endpoint for cloud-assisted AI generation when parent
@@ -181,11 +182,13 @@ class WatotoAiEngine {
     required this.store,
     http.Client? httpClient,
     this.endpoint = kWatotoAiEndpoint,
+    this.tokenProvider,
   }) : _http = httpClient;
 
   final OfflineStore store;
   final http.Client? _http;
   final String endpoint;
+  final Future<String?> Function()? tokenProvider;
 
   /// True when the parent has opted into AI learning features.
   bool get isAiConsentEnabled => store.consent.aiFeatures;
@@ -213,22 +216,33 @@ class WatotoAiEngine {
               ? promptContext.substring(0, 160)
               : promptContext,
         });
+        final headers = <String, String>{'Content-Type': 'application/json'};
+        if (tokenProvider != null) {
+          final token = await tokenProvider!();
+          if (token != null && token.isNotEmpty) {
+            headers['Authorization'] = 'Bearer $token';
+          }
+        }
         final resp = await _http
             .post(
               Uri.parse(endpoint),
-              headers: const {'Content-Type': 'application/json'},
+              headers: headers,
               body: jsonEncode(payload),
             )
-            .timeout(const Duration(seconds: 3));
+            .timeout(const Duration(seconds: 4));
         if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body) as Map<String, dynamic>;
-          final body = data['body'] as String?;
+          final rawBody = (data['body'] as String?)?.trim();
           final headline = data['headline'] as String?;
-          if (body != null && body.trim().isNotEmpty) {
+          if (rawBody != null &&
+              rawBody.isNotEmpty &&
+              !RegExp(r'https?://', caseSensitive: false).hasMatch(rawBody)) {
+            final safeBody =
+                rawBody.length > 400 ? rawBody.substring(0, 400) : rawBody;
             return AiSocraticReply(
               kind: kind,
               headline: headline ?? _headlineFor(kind, locale),
-              body: body.trim(),
+              body: safeBody,
               locale: locale,
               fromCloud: true,
             );
@@ -622,9 +636,14 @@ class WatotoAiEngine {
 
 final watotoAiEngineProvider = Provider<WatotoAiEngine>((ref) {
   final store = ref.watch(offlineStoreProvider);
+  final auth = ref.watch(authServiceProvider);
   final client = kWatotoAiEndpoint.startsWith('https://') ? http.Client() : null;
   if (client != null) {
     ref.onDispose(client.close);
   }
-  return WatotoAiEngine(store: store, httpClient: client);
+  return WatotoAiEngine(
+    store: store,
+    httpClient: client,
+    tokenProvider: () => auth.getIdToken(),
+  );
 });

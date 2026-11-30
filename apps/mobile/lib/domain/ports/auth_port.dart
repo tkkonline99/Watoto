@@ -51,4 +51,8 @@ abstract interface class AuthPort {
     required String code,
     required String newPassword,
   });
+
+  /// Schedules cloud account & child-data erasure (COPPA / GDPR-K / App Store
+  /// 5.1.1(v)). No-op for pure local mode where [OfflineStore] erases on-device.
+  Future<void> requestAccountDeletion();
 }

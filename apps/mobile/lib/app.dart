@@ -32,11 +32,10 @@ class _WatotoAppState extends ConsumerState<WatotoApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Re-lock parent zone when the app backgrounds so siblings cannot walk
-    // into paywall / delete / export after a grown-up left the phone open.
-    // `paused` only — not `inactive` (that fires for dialogs / app switchers
-    // and would kick parents out mid-flow).
-    if (state == AppLifecycleState.paused) {
+    // Re-lock parent zone when the app backgrounds (including hidden web/desktop
+    // tabs) so siblings cannot walk into paywall / delete / export after a
+    // grown-up left the app open. Not `inactive`, which fires on modal dialogs.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       ref.read(sessionProvider.notifier).lockParent();
     }
   }

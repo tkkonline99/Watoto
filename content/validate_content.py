@@ -21,7 +21,7 @@ SHOW_ASSETS = "--assets" in sys.argv
 # one release and fails after, which is what this flag is for. Nothing in the
 # library uses it today — the field only ever existed on the legacy
 # lesson_player model — so this is a guard against it coming back.
-STRICT_VISUALS = "--strict-visuals" in sys.argv
+STRICT_VISUALS = "--no-strict-visuals" not in sys.argv
 
 REPO = Path(__file__).resolve().parent.parent
 

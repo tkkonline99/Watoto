@@ -26,8 +26,11 @@ let cached: AppConfig | undefined;
 export function loadConfig(): AppConfig {
   if (cached) return cached;
   const parsed = envSchema.parse(process.env);
-  if (parsed.NODE_ENV === 'production' && parsed.JWT_SECRET === 'dev-secret-change-me') {
-    throw new Error('JWT_SECRET must be set in production');
+  if (
+    (parsed.NODE_ENV === 'production' || parsed.NODE_ENV === 'staging') &&
+    parsed.JWT_SECRET === 'dev-secret-change-me'
+  ) {
+    throw new Error('JWT_SECRET must be set in staging and production');
   }
   cached = {
     nodeEnv: parsed.NODE_ENV,

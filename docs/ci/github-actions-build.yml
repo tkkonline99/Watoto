@@ -1,0 +1,161 @@
+name: build
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v[0-9]*' ]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/functions/package-lock.json
+            backend/tests/package-lock.json
+      - name: Cloud Functions typecheck & tests
+        working-directory: backend/functions
+        run: npm ci && npx tsc --noEmit && npm test
+      # The Firestore emulator runs on the JVM, and firebase-tools requires JDK 21+.
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '21' }
+      - name: Firestore rules tests
+        working-directory: backend
+        run: |
+          npm i -g firebase-tools
+          (cd tests && npm ci)
+          firebase emulators:exec --only firestore "node --test tests/"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Content & visual validators
+        run: |
+          (cd content && python validate_content.py --strict-visuals)
+          (cd content && python check_i18n.py)
+          (cd content && python coverage_report.py)
+          python content/author_visuals.py --check
+          node content/worklist.js --check
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: apps/api/package-lock.json
+      - name: NestJS unit tests
+        working-directory: apps/api
+        run: |
+          npm ci
+          npm test
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Layer dependency check
+        working-directory: apps/mobile
+        run: python tool/check_layer_deps.py
+      - name: Flutter analyze + test
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter gen-l10n
+          flutter analyze --no-fatal-infos
+          flutter test
+
+  android:
+    needs: [verify, flutter]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Decode upload keystore
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > apps/mobile/android/upload.jks
+        env: { ANDROID_KEYSTORE_BASE64: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}' }
+      - name: Build signed App Bundle
+        working-directory: apps/mobile
+        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
+          ANDROID_KEY_ALIAS: '${{ secrets.ANDROID_KEY_ALIAS }}'
+          ANDROID_KEY_PASSWORD: '${{ secrets.ANDROID_KEY_PASSWORD }}'
+      - name: Upload to Play internal track
+        if: github.ref_type == 'tag'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: '${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}'
+          packageName: app.watoto.watoto_mobile
+          releaseFiles: apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+
+  ios:
+    needs: [verify, flutter]
+    if: github.ref_type == 'tag'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Import signing assets & stage App Store Connect key
+        run: bash apps/mobile/tool/setup_ios_ci_signing.sh
+        env:
+          IOS_DIST_CERT_BASE64: '${{ secrets.IOS_DIST_CERT_BASE64 }}'
+          IOS_DIST_CERT_PASSWORD: '${{ secrets.IOS_DIST_CERT_PASSWORD }}'
+          IOS_PROVISIONING_PROFILE_BASE64: '${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}'
+          APPLE_TEAM_ID: '${{ secrets.APPLE_TEAM_ID }}'
+          IOS_PROVISIONING_PROFILE_NAME: '${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}'
+          APP_STORE_CONNECT_KEY_ID: '${{ secrets.APP_STORE_CONNECT_KEY_ID }}'
+          APP_STORE_CONNECT_KEY_BASE64: '${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}'
+      - name: Build signed IPA
+        working-directory: apps/mobile
+        run: flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
+      - name: Upload to TestFlight
+        if: github.ref_type == 'tag'
+        run: |
+          IPA_FILE=$(ls apps/mobile/build/ios/ipa/*.ipa | head -n 1)
+          xcrun altool --upload-package "$IPA_FILE" --type ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+        env:
+          ASC_KEY_ID: '${{ secrets.APP_STORE_CONNECT_KEY_ID }}'
+          ASC_ISSUER_ID: '${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}'
+
+  web:
+    needs: [verify, flutter]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build web & copy static legal pages
+        run: |
+          (cd apps/mobile && flutter build web --release)
+          cp docs/site/privacy.html docs/site/terms.html docs/site/support.html apps/mobile/build/web/
+      - name: Deploy Firebase Hosting, Rules & Indexes
+        if: github.ref_type == 'tag'
+        run: |
+          npm i -g firebase-tools
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          firebase deploy --only hosting,firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --config backend/firebase.json --non-interactive
+        env:
+          FIREBASE_SERVICE_ACCOUNT: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          FIREBASE_PROJECT_ID: '${{ secrets.FIREBASE_PROJECT_ID }}'

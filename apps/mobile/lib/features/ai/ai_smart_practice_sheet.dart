@@ -11,6 +11,7 @@ import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../domain/rules/review.dart';
+import '../library/content_i18n.dart';
 import '../library/library_repository.dart';
 
 /// A single question in an AI Smart Practice adaptive micro-quiz.
@@ -37,6 +38,7 @@ List<SmartPracticeItem> buildSmartPracticeQuestions({
   required String childId,
   required OfflineStore store,
   LibraryRepository? library,
+  ContentI18n? i18n,
   required String locale,
 }) {
   final out = <SmartPracticeItem>[];
@@ -51,13 +53,17 @@ List<SmartPracticeItem> buildSmartPracticeQuestions({
     for (final rec in records) {
       final item = library.byId[rec.itemId];
       if (item != null && item.questions.isNotEmpty) {
+        final loc = LocalizedItem(item, i18n, locale);
         final q = item.questions.first;
         out.add(
           SmartPracticeItem(
             subject: item.subject,
             stage: item.stage,
-            prompt: q.prompt,
-            options: [for (final o in q.options) o.label],
+            prompt: loc.questionPrompt(0),
+            options: [
+              for (var oi = 0; oi < q.options.length; oi++)
+                loc.optionLabel(0, oi),
+            ],
             correctIndex: q.answer,
           ),
         );
@@ -79,15 +85,15 @@ List<SmartPracticeItem> buildSmartPracticeQuestions({
           subject: 'Literacy',
           stage: 2,
           prompt: 'Neno "Simba" linaanza na herufi gani? 🦁',
-          options: ['🦁 S', '🐘 M', '🦒 B'],
-          correctIndex: 0,
+          options: ['🐘 M', '🦁 S', '🦒 B'],
+          correctIndex: 1,
         ),
         SmartPracticeItem(
           subject: 'Science',
           stage: 2,
           prompt: 'Mimea inahitaji nini ili ikue vizuri? 🌱',
-          options: ['💧☀️ Maji na Jua', '🪨 Mawe pekee', '🌑 Giza pekee'],
-          correctIndex: 0,
+          options: ['🪨 Mawe pekee', '🌑 Giza pekee', '💧☀️ Maji na Jua'],
+          correctIndex: 2,
         ),
       ],
     'fr' => const <SmartPracticeItem>[
@@ -102,15 +108,15 @@ List<SmartPracticeItem> buildSmartPracticeQuestions({
           subject: 'Literacy',
           stage: 2,
           prompt: 'Par quelle lettre commence le mot « Soleil » ? ☀️',
-          options: ['☀️ S', '🌙 L', '🌳 M'],
-          correctIndex: 0,
+          options: ['🌙 L', '☀️ S', '🌳 M'],
+          correctIndex: 1,
         ),
         SmartPracticeItem(
           subject: 'Science',
           stage: 2,
           prompt: 'De quoi une plante a-t-elle besoin pour grandir ? 🌱',
-          options: ['💧☀️ D’eau et de soleil', '🪨 De cailloux', '🌑 D’obscurité'],
-          correctIndex: 0,
+          options: ['🪨 De cailloux', '🌑 D’obscurité', '💧☀️ D’eau et de soleil'],
+          correctIndex: 2,
         ),
       ],
     _ => const <SmartPracticeItem>[
@@ -125,15 +131,15 @@ List<SmartPracticeItem> buildSmartPracticeQuestions({
           subject: 'Literacy',
           stage: 2,
           prompt: 'Which letter does "Sun" start with? ☀️',
-          options: ['☀️ S', '🌙 M', '🌳 T'],
-          correctIndex: 0,
+          options: ['🌙 M', '☀️ S', '🌳 T'],
+          correctIndex: 1,
         ),
         SmartPracticeItem(
           subject: 'Science',
           stage: 2,
           prompt: 'What helps a little savanna sprout grow tall? 🌱',
-          options: ['💧☀️ Water and sunlight', '🪨 Rocks only', '🌑 Darkness only'],
-          correctIndex: 0,
+          options: ['🪨 Rocks only', '🌑 Darkness only', '💧☀️ Water and sunlight'],
+          correctIndex: 2,
         ),
       ],
   };
@@ -166,11 +172,13 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
     final child = ref.read(activeChildProvider);
     final store = ref.read(offlineStoreProvider);
     final lib = ref.read(libraryProvider).asData?.value;
+    final i18n = ref.read(contentI18nProvider).asData?.value;
     final locale = ref.read(localeProvider).languageCode;
     _questions = buildSmartPracticeQuestions(
       childId: child?.id ?? '',
       store: store,
       library: lib,
+      i18n: i18n,
       locale: locale,
     );
     return _questions!;

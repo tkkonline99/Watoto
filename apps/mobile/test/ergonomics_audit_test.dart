@@ -134,6 +134,6 @@ void main() {
     await tester.pump();
     expect(solved, isTrue);
     expect(find.text('Accuracy & Practice Focus — Amina'), findsOneWidget);
-    expect(find.text('Avg Accuracy: 75% • Retries: 2'), findsOneWidget);
+    expect(find.text('Avg Accuracy: 75% • Retries: 2 • Gain: +30%'), findsOneWidget);
   });
 }

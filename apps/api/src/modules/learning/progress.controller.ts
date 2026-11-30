@@ -11,13 +11,13 @@ const progressSchema = z.object({
   lessonId: contentId,
   status: z.enum(['not_started', 'in_progress', 'completed', 'mastered']),
   scorePct: z.number().int().min(0).max(100).optional(),
-  timeSpentS: z.number().int().min(0).default(0),
+  timeSpentS: z.number().int().min(0).max(86400).default(0),
   clientUpdatedAt: z.coerce.date(),
 });
 
 const quizAttemptSchema = z.object({
   quizId: contentId,
-  durationS: z.number().int().min(0).default(0),
+  durationS: z.number().int().min(0).max(86400).default(0),
   clientOpId: z.string().uuid(),
   answers: z
     .array(

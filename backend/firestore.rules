@@ -3,25 +3,30 @@ rules_version = '2';
 // Model: the account holder (a parent/guardian) is the only authenticated principal.
 // Children never sign in separately; the app acts under the parent's session, so all
 // child data lives UNDER the parent's account document and is reachable only by them.
-// Server-only fields (plan, entitlement, consent ledger) are written by Cloud Functions
-// with the Admin SDK, which bypasses these rules; clients are denied those writes here.
+// Server-only fields (plan, entitlement, consent ledger, purgeAfter, playCredits) are
+// written by Cloud Functions with the Admin SDK, which bypasses these rules.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // ---- helpers ----
     function signedIn() { return request.auth != null; }
+    function isNonAnonymous() {
+      return signedIn()
+             && (!('firebase' in request.auth.token)
+                 || !('sign_in_provider' in request.auth.token.firebase)
+                 || request.auth.token.firebase.sign_in_provider != 'anonymous');
+    }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
-    // last-write-wins: accept only if there is no prior doc or the update is newer
+    // last-write-wins: accept only if there is no prior doc or the update is newer,
+    // and disallow far-future timestamps (> 5 min clock skew) that would lock out syncs.
     function isNewer() {
-      // On a create there is no prior document at all, so `resource` is null and
-      // reaching into `existing()` raises a null-value error rather than passing.
-      // Check the document before the field.
-      return resource == null
-             || !('updatedAt' in existing())
-             || incoming().updatedAt >= existing().updatedAt;
+      return incoming().updatedAt <= request.time + duration.value(5, 'm')
+             && (resource == null
+                 || !('updatedAt' in existing())
+                 || incoming().updatedAt >= existing().updatedAt);
     }
 
     // ---- account holder (parent) ----
@@ -29,11 +34,15 @@ service cloud.firestore {
       allow read: if isOwner(uid);
       // create at sign-up: uid must match, and the client may not set server-owned fields
       allow create: if isOwner(uid)
-                    && !incoming().keys().hasAny(['plan', 'entitlementExpiry', 'deletedAt']);
+                    && !incoming().keys().hasAny([
+                      'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'lastAppleNotificationAt'
+                    ]);
       // updates: client may change only safe profile/settings fields, never entitlement/lifecycle
       allow update: if isOwner(uid)
                     && !request.resource.data.diff(resource.data).affectedKeys()
-                          .hasAny(['plan', 'entitlementExpiry', 'deletedAt', 'email']);
+                          .hasAny([
+                            'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'email', 'lastAppleNotificationAt'
+                          ]);
       allow delete: if false; // deletion is handled by the requestAccountDeletion function
 
       // ---- child profiles (minimal, parent-created) ----
@@ -43,8 +52,12 @@ service cloud.firestore {
                  && incoming().displayName.size() >= 1
                  && incoming().displayName.size() <= 40
                  && incoming().ageBand is string
+                 && incoming().ageBand.size() <= 16
+                 && incoming().keys().size() <= 12
                  // disallow any field that looks like child PII
-                 && !incoming().keys().hasAny(['realName', 'email', 'phone', 'address', 'geo', 'photo']);
+                 && !incoming().keys().hasAny([
+                   'realName', 'fullName', 'email', 'phone', 'address', 'geo', 'photo', 'dob', 'birthDate', 'school'
+                 ]);
         }
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validProfile();
@@ -55,12 +68,18 @@ service cloud.firestore {
           // offline-first sync: owner may write, last-write-wins by updatedAt
           allow create, update: if isOwner(uid)
                                 && incoming().updatedAt is timestamp
+                                && incoming().keys().size() <= 16
                                 && isNewer();
         }
 
         // ---- creative sandbox & savanna habitat state ----
         match /creative/{docId} {
-          allow read, write: if isOwner(uid);
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+                                && docId.size() <= 32
+                                && incoming().keys().hasOnly(['habitatItems', 'galleryItems', 'updatedAt'])
+                                && (!('habitatItems' in incoming()) || (incoming().habitatItems is list && incoming().habitatItems.size() <= 60))
+                                && (!('galleryItems' in incoming()) || (incoming().galleryItems is list && incoming().galleryItems.size() <= 40));
         }
       }
 
@@ -69,37 +88,52 @@ service cloud.firestore {
         allow read:   if isOwner(uid);
         allow create: if isOwner(uid)
                       && incoming().policyVersion is string
-                      && incoming().method is string;
+                      && incoming().method is string
+                      && incoming().keys().size() <= 8;
         allow update, delete: if false; // immutable; purged only by the deletion runbook
       }
     }
 
-    // ---- classroom focus playlists (teacher writes, signed-in devices read) ----
+    // ---- classroom focus playlists (teacher writes, signed-in devices get by code) ----
     match /classrooms/{classCode} {
       function validClassroom() {
         return incoming().ownerUid == request.auth.uid
-               && incoming().classCode is string
-               && incoming().focusSubject is string;
+               && incoming().classCode == classCode
+               && incoming().classCode.size() >= 4
+               && incoming().classCode.size() <= 12
+               && incoming().focusSubject is string
+               && incoming().focusSubject.size() >= 1
+               && incoming().focusSubject.size() <= 64;
       }
-      allow read: if signedIn();
-      allow create: if signedIn() && validClassroom();
-      allow update: if signedIn()
+      // Students knowing a classCode may read that specific classroom,
+      // while listing classrooms is restricted to the teacher who owns them.
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isNonAnonymous() && validClassroom();
+      allow update: if isNonAnonymous()
                     && existing().ownerUid == request.auth.uid
                     && validClassroom();
       allow delete: if signedIn() && existing().ownerUid == request.auth.uid;
 
       // Student check-ins (no child PII; nickname + completedCount only)
       match /roster/{studentId} {
+        function isClassroomOwner() {
+          return get(/databases/$(database)/documents/classrooms/$(classCode)).data.ownerUid == request.auth.uid;
+        }
         function validRosterEntry() {
           return incoming().accountUid == request.auth.uid
                  && incoming().nickname is string
-                 && incoming().nickname.size() <= 30;
+                 && incoming().nickname.size() >= 1
+                 && incoming().nickname.size() <= 30
+                 && (!('completedCount' in incoming()) || (incoming().completedCount is int && incoming().completedCount >= 0))
+                 && incoming().keys().size() <= 8;
         }
-        allow read: if signedIn();
+        allow read: if signedIn() && (existing().accountUid == request.auth.uid || isClassroomOwner());
         allow create: if signedIn() && validRosterEntry();
         allow update: if signedIn()
                       && existing().accountUid == request.auth.uid
                       && validRosterEntry();
+        allow delete: if signedIn() && (existing().accountUid == request.auth.uid || isClassroomOwner());
       }
     }
 

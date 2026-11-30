@@ -133,6 +133,11 @@ class LocalAuthService implements AuthService {
     );
   }
 
+  @override
+  Future<void> requestAccountDeletion() async {
+    // Local storage erasure is performed directly by OfflineStore.
+  }
+
   Uri _mailtoReset(String email, String code) {
     final subject = Uri.encodeComponent('Watoto password reset code');
     final body = Uri.encodeComponent(

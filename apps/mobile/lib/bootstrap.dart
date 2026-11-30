@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/offline/desktop_migration_stub.dart'
     if (dart.library.io) 'core/offline/desktop_migration_io.dart';
 import 'core/analytics/analytics.dart';
+import 'core/audio/voice_pack_service.dart';
 import 'core/offline/offline_providers.dart';
 import 'core/offline/sync_lifecycle.dart';
 import 'core/crash/crash_reporting.dart';
@@ -81,7 +82,9 @@ Future<ProviderContainer> bootstrapWatoto({
       // Stay offline; parent can still use LocalAuth after flipping the flag off.
     }
   }());
-  unawaited(container.read(syncEngineProvider).flush());
+  // Warm up downloaded neural voice-pack clip index so packs work across restarts.
+  unawaited(container.read(voicePackServiceProvider).warmUpIndex());
+  // syncLifecycleProvider.attach() performs the initial flush and registers lifecycle listeners.
   container.read(syncLifecycleProvider).attach();
 
   // Session denominator: every funnel rate above is meaningless without it.

@@ -130,8 +130,30 @@ abstract class FirestoreSyncWriter {
   });
 }
 
+/// Extended writer interface for classroom, roster, and creative state ops.
+abstract class FirestoreExtendedSyncWriter extends FirestoreSyncWriter {
+  Future<void> setClassroomFocus({
+    required String uid,
+    required String classCode,
+    required String focusSubject,
+  });
+
+  Future<void> setCreativeState({
+    required String uid,
+    required String profileId,
+    required Map<String, Object?> data,
+  });
+
+  Future<void> setRosterCheckIn({
+    required String uid,
+    required String classCode,
+    required String studentId,
+    required Map<String, Object?> data,
+  });
+}
+
 /// Production [FirestoreSyncWriter] backed by [FirebaseFirestore].
-class SdkFirestoreSyncWriter implements FirestoreSyncWriter {
+class SdkFirestoreSyncWriter implements FirestoreExtendedSyncWriter {
   SdkFirestoreSyncWriter({FirebaseFirestore? firestore}) {
     _firestore = firestore;
   }
@@ -167,6 +189,51 @@ class SdkFirestoreSyncWriter implements FirestoreSyncWriter {
         .doc(profileId)
         .collection('progress')
         .doc(itemId)
+        .set(data, SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> setClassroomFocus({
+    required String uid,
+    required String classCode,
+    required String focusSubject,
+  }) async {
+    await _db.collection('classrooms').doc(classCode).set({
+      'classCode': classCode,
+      'focusSubject': focusSubject,
+      'ownerUid': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> setCreativeState({
+    required String uid,
+    required String profileId,
+    required Map<String, Object?> data,
+  }) async {
+    await _db
+        .collection('accounts')
+        .doc(uid)
+        .collection('profiles')
+        .doc(profileId)
+        .collection('creative')
+        .doc('state')
+        .set(data, SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> setRosterCheckIn({
+    required String uid,
+    required String classCode,
+    required String studentId,
+    required Map<String, Object?> data,
+  }) async {
+    await _db
+        .collection('classrooms')
+        .doc(classCode)
+        .collection('roster')
+        .doc(studentId)
         .set(data, SetOptions(merge: true));
   }
 }
@@ -288,8 +355,71 @@ class FirestoreSyncApi implements SyncApi {
     }
 
     final results = <String, String>{};
+    final w = _writer;
+    final ext = w is FirestoreExtendedSyncWriter ? w : null;
 
     for (final op in ops) {
+      if (ext != null && op.opType == 'classroom_focus') {
+        final code = (op.payload['classCode'] as String?)?.trim().toUpperCase() ?? '';
+        final focus = (op.payload['focusSubject'] as String?)?.trim() ?? '';
+        if (code.length >= 4 && code.length <= 12 && focus.isNotEmpty) {
+          await ext.setClassroomFocus(
+            uid: uid,
+            classCode: code,
+            focusSubject: focus.length > 64 ? focus.substring(0, 64) : focus,
+          );
+          results[op.clientOpId] = 'applied';
+        } else {
+          results[op.clientOpId] = 'rejected';
+        }
+        continue;
+      }
+      if (ext != null && op.opType == 'creative_state') {
+        final profileId = (op.payload['profileId'] as String?)?.trim() ?? '';
+        if (profileId.isNotEmpty) {
+          final creativeData = <String, Object?>{
+            'updatedAt': Timestamp.fromDate(op.clientUpdatedAt.toUtc()),
+          };
+          final habitat = op.payload['habitatItems'];
+          if (habitat is List) creativeData['habitatItems'] = habitat.take(60).toList();
+          final gallery = op.payload['galleryItems'];
+          if (gallery is List) creativeData['galleryItems'] = gallery.take(40).toList();
+          await ext.setCreativeState(
+            uid: uid,
+            profileId: profileId,
+            data: creativeData,
+          );
+          results[op.clientOpId] = 'applied';
+        } else {
+          results[op.clientOpId] = 'rejected';
+        }
+        continue;
+      }
+      if (ext != null && op.opType == 'classroom_roster_checkin') {
+        final code = (op.payload['classCode'] as String?)?.trim().toUpperCase() ?? '';
+        final studentId = (op.payload['studentId'] as String?)?.trim() ?? '';
+        final nickname = (op.payload['nickname'] as String?)?.trim() ?? '';
+        final count = (op.payload['completedCount'] as num?)?.toInt() ?? 0;
+        if (code.length >= 4 && code.length <= 12 && studentId.isNotEmpty && nickname.isNotEmpty) {
+          await ext.setRosterCheckIn(
+            uid: uid,
+            classCode: code,
+            studentId: studentId,
+            data: <String, Object?>{
+              'studentId': studentId,
+              'nickname': nickname.length > 30 ? nickname.substring(0, 30) : nickname,
+              'completedCount': count < 0 ? 0 : count,
+              'accountUid': uid,
+              'updatedAt': Timestamp.fromDate(op.clientUpdatedAt.toUtc()),
+            },
+          );
+          results[op.clientOpId] = 'applied';
+        } else {
+          results[op.clientOpId] = 'rejected';
+        }
+        continue;
+      }
+
       final mapped = mapOpToProgressDoc(op);
       if (mapped == null) {
         results[op.clientOpId] = 'rejected';
@@ -335,6 +465,9 @@ class CloudSyncClient {
     required String idToken,
     String? email,
   }) async {
+    if (kReleaseMode && !baseUrl.startsWith('https://')) {
+      return false;
+    }
     final backup = buildFamilyBackup(store, email: email);
     final res = await _client
         .put(

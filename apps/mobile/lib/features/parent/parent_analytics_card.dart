@@ -19,7 +19,8 @@ class ParentAnalyticsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recent = attempts.take(10).toList().reversed.toList();
+    final newestFirst = [...attempts]..sort((a, b) => b.at.compareTo(a.at));
+    final recent = newestFirst.take(10).toList().reversed.toList();
     final avg = recent.isEmpty
         ? 0
         : (recent.map((a) => a.scorePct).reduce((a, b) => a + b) /

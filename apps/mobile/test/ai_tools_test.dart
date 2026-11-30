@@ -254,7 +254,8 @@ void main() {
       );
 
       for (int q = 0; q < 3; q++) {
-        await tester.tap(find.byKey(const ValueKey('smart-practice-option-0')));
+        // Fallback questions rotate correctIndex across 0, 1, 2.
+        await tester.tap(find.byKey(ValueKey('smart-practice-option-$q')));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('smart-practice-explanation')),

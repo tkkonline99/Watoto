@@ -12,7 +12,9 @@
 ///   3. On-device [FlutterTts]
 library;
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -55,18 +57,18 @@ class VoicePackCatalogEntry {
 const voicePackCatalog = <VoicePackCatalogEntry>[
   VoicePackCatalogEntry(
     langCode: 'en',
-    voiceName: 'Ana Neural (en-US)',
-    approxSizeMb: 18,
+    voiceName: 'Aria Neural (en-US)',
+    approxSizeMb: 60,
   ),
   VoicePackCatalogEntry(
     langCode: 'sw',
     voiceName: 'Zuri Neural (sw-KE)',
-    approxSizeMb: 18,
+    approxSizeMb: 60,
   ),
   VoicePackCatalogEntry(
     langCode: 'fr',
-    voiceName: 'Eloise Neural (fr-FR)',
-    approxSizeMb: 18,
+    voiceName: 'Denise Neural (fr-FR)',
+    approxSizeMb: 60,
   ),
 ];
 
@@ -214,32 +216,22 @@ class VoicePackService {
         );
       }
       final bytes = response.bodyBytes;
-      if (expectedSha256 != null && expectedSha256.trim().isNotEmpty) {
+      var requiredSha = expectedSha256?.trim();
+      if (requiredSha == null || requiredSha.isEmpty) {
+        requiredSha = await _fetchManifestZipSha256(langCode);
+      }
+      if (requiredSha != null && requiredSha.isNotEmpty) {
         final digest = sha256.convert(bytes).toString().toLowerCase();
-        if (digest != expectedSha256.trim().toLowerCase()) {
+        if (digest != requiredSha.toLowerCase()) {
           throw const FormatException('Voice pack SHA-256 digest mismatch.');
         }
       }
 
-      final archive = ZipDecoder().decodeBytes(bytes);
       final root = await _rootDir();
-      final langDir = Directory('${root.path}/$langCode');
-      if (!langDir.existsSync()) {
-        await langDir.create(recursive: true);
-      }
-
-      final extractedKeys = <String>{};
-      for (final file in archive.files) {
-        if (!file.isFile) continue;
-        final normalized = file.name.replaceAll('\\', '/');
-        if (normalized.contains('..')) continue; // guard against zip-slip
-        final baseName = normalized.split('/').last;
-        if (!baseName.toLowerCase().endsWith('.mp3')) continue;
-        final outFile = File('${langDir.path}/$baseName');
-        final content = file.content as List<int>;
-        await outFile.writeAsBytes(content, flush: true);
-        extractedKeys.add(baseName.substring(0, baseName.length - 4));
-      }
+      final langDirPath = '${root.path}/$langCode';
+      final extractedKeys = await Isolate.run<Set<String>>(
+        () => _extractMp3Archive(bytes, langDirPath),
+      );
 
       _installedKeys[langCode] = extractedKeys;
       await _store.setVoicePackInstalled(
@@ -266,6 +258,50 @@ class VoicePackService {
       }
     } catch (_) {}
   }
+
+  /// Fetches `<baseUrl>/voice_pack_index.json` when available and extracts the
+  /// SHA-256 checksum for `<langCode>.zip`.
+  Future<String?> _fetchManifestZipSha256(String langCode) async {
+    try {
+      final uri = Uri.parse('$baseUrl/voice_pack_index.json');
+      final res = await _http.get(uri).timeout(const Duration(seconds: 10));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) return null;
+      final zips = decoded['zips'];
+      if (zips is Map) {
+        final entry = zips[langCode];
+        if (entry is Map && entry['sha256'] is String) {
+          return (entry['sha256'] as String).trim();
+        }
+        if (entry is String) return entry.trim();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+Set<String> _extractMp3Archive(Uint8List bytes, String langDirPath) {
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final langDir = Directory(langDirPath);
+  if (!langDir.existsSync()) {
+    langDir.createSync(recursive: true);
+  }
+  final extractedKeys = <String>{};
+  for (final file in archive.files) {
+    if (!file.isFile) continue;
+    final normalized = file.name.replaceAll('\\', '/');
+    if (normalized.contains('..')) continue; // guard against zip-slip
+    final baseName = normalized.split('/').last;
+    if (!baseName.toLowerCase().endsWith('.mp3')) continue;
+    final outFile = File('${langDir.path}/$baseName');
+    final content = file.content as List<int>;
+    outFile.writeAsBytesSync(content);
+    extractedKeys.add(baseName.substring(0, baseName.length - 4));
+  }
+  return extractedKeys;
 }
 
 /// Bumped whenever a voice pack is installed or removed so Parent Zone UI

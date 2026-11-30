@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/state/app_state.dart';
 import 'library_models.dart';
 
 /// The translated locales. English is deliberately absent: it is not an
@@ -35,24 +36,31 @@ class ContentI18n {
   String tr(String lang, String key, String fallback) =>
       _byLang[lang]?[key] ?? fallback;
 
-  static Future<ContentI18n> load() async {
-    // Both bundles at once, and decoded off the UI thread. Each is about a
-    // megabyte of JSON, and `jsonDecode` is not cheap on the low-end Android
-    // hardware this app is aimed at — on the platform thread it lands as a
-    // frozen first frame rather than as a slow one.
-    final bundles = await Future.wait(translatedLangs.map(_bundle));
+  static final Map<String, Future<Map<String, String>>> _bundleCache = {};
+
+  static Future<ContentI18n> load({
+    Iterable<String> langs = translatedLangs,
+  }) async {
+    final requested = [
+      for (final l in langs)
+        if (translatedLangs.contains(l)) l,
+    ];
+    if (requested.isEmpty) return ContentI18n(const {});
+    final bundles = await Future.wait(requested.map(_bundle));
     return ContentI18n({
-      for (final (i, lang) in translatedLangs.indexed) lang: bundles[i],
+      for (final (i, lang) in requested.indexed) lang: bundles[i],
     });
   }
 
-  static Future<Map<String, String>> _bundle(String code) async {
-    try {
-      final raw = await rootBundle.loadString('assets/i18n/$code.json');
-      return await compute(_decodeBundle, raw, debugLabel: 'i18n:$code');
-    } catch (_) {
-      return const {};
-    }
+  static Future<Map<String, String>> _bundle(String code) {
+    return _bundleCache.putIfAbsent(code, () async {
+      try {
+        final raw = await rootBundle.loadString('assets/i18n/$code.json');
+        return await compute(_decodeBundle, raw, debugLabel: 'i18n:$code');
+      } catch (_) {
+        return const {};
+      }
+    });
   }
 }
 
@@ -60,7 +68,15 @@ class ContentI18n {
 Map<String, String> _decodeBundle(String raw) =>
     (jsonDecode(raw) as Map).cast<String, String>();
 
-final contentI18nProvider = FutureProvider<ContentI18n>((_) => ContentI18n.load());
+/// Loads only the active language overlay (`fr` or `sw`), returning an empty
+/// overlay immediately in English (`en`) to save ~2 MB of startup JSON decode.
+final contentI18nProvider = FutureProvider<ContentI18n>((ref) {
+  final lang = ref.watch(localeProvider).languageCode;
+  if (!translatedLangs.contains(lang)) {
+    return ContentI18n(const {});
+  }
+  return ContentI18n.load(langs: [lang]);
+});
 
 /// Localized title for an item (English fallback). Pure — pass the loaded
 /// bundle and language; safe when [i18n] is still loading (returns English).

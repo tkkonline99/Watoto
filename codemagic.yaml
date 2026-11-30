@@ -3,43 +3,57 @@ workflows:
   watoto-release:
     name: Watoto release (iOS + Android + Web)
     instance_type: mac_mini_m2
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'v[0-9]*'
+          include: true
     environment:
       flutter: stable
       groups:
         - signing            # define ANDROID_* + GOOGLE_PLAY_SERVICE_ACCOUNT_JSON here
-        - firebase           # FIREBASE_PROJECT_ID + FIREBASE_SERVICE_ACCOUNT (web hosting deploy)
+        - firebase           # FIREBASE_PROJECT_ID + FIREBASE_SERVICE_ACCOUNT
       ios_signing:
         distribution_type: app_store
         bundle_identifier: "app.watoto.watotoMobile"
       vars:
         APP_STORE_CONNECT_API_KEY: "[managed via Codemagic integration]"
     scripts:
-      - name: Cloud Functions typecheck + Firestore rules tests
+      - name: Cloud Functions, Firestore rules & content checks
         script: |
-          cd backend/functions && npm ci && npx tsc --noEmit && cd ../..
+          (cd backend/functions && npm ci && npx tsc --noEmit && npm test)
           npm i -g firebase-tools
           (cd backend/tests && npm ci)
-          cd backend && firebase emulators:exec --only firestore "node --test tests/"
-      - name: Build (Android + iOS + Web)
+          (cd backend && firebase emulators:exec --only firestore "node --test tests/")
+          (cd content && python3 validate_content.py --strict-visuals && python3 check_i18n.py)
+          python3 content/author_visuals.py --check
+          node content/worklist.js --check
+      - name: Flutter analyze, test & build (Android + iOS + Web)
         script: |
           cd apps/mobile
+          python3 tool/check_layer_deps.py
           flutter pub get
-          flutter build appbundle --release
-          flutter build ipa --release
+          flutter gen-l10n
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build appbundle --release --build-number=$PROJECT_BUILD_NUMBER
+          flutter build ipa --release --build-number=$PROJECT_BUILD_NUMBER
           flutter build web --release
-      - name: Deploy web to Firebase Hosting
+          cp ../../docs/site/privacy.html ../../docs/site/terms.html ../../docs/site/support.html build/web/
+      - name: Deploy web & Firestore rules to Firebase
         script: |
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$CM_BUILD_DIR/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$CM_BUILD_DIR/firebase-sa.json"
           npm i -g firebase-tools
-          firebase deploy --only hosting --project "$FIREBASE_PROJECT_ID" --config backend/firebase.json --non-interactive
+          firebase deploy --only hosting,firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --config backend/firebase.json --non-interactive
     artifacts:
       - apps/mobile/build/**/outputs/bundle/**/*.aab
       - apps/mobile/build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true        # test track, not public release
+        submit_to_testflight: true
       google_play:
         credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
         track: internal

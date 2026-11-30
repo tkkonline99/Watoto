@@ -37,6 +37,7 @@ class SyncLifecycle with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _ref.read(syncEngineProvider).resetBackoff();
       unawaited(_flush());
     }
   }

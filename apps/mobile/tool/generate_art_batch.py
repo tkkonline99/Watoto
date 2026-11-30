@@ -1161,7 +1161,8 @@ def main():
             abstained += 1
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        img.save(dest, "PNG", optimize=True)
+        quantized = img.convert("RGB").quantize(colors=256, method=Image.Quantize.MEDIANCUT)
+        quantized.save(dest, "PNG", optimize=True)
         written += 1
         if written % 50 == 0:
             print(f"  … {written} written")

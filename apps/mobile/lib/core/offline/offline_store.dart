@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -397,6 +398,7 @@ class OfflineStore {
     await _account.put('pwResetHash', hash);
     await _account.put('pwResetExp', exp);
     await _account.put('pwResetEmail', registered);
+    await _account.delete('pwResetFails');
     return code;
   }
 
@@ -425,8 +427,19 @@ class OfflineStore {
     }
     final salt = _account.get('pwResetSalt') ?? '';
     final expected = _account.get('pwResetHash');
+    final fails = int.tryParse(_account.get('pwResetFails') ?? '0') ?? 0;
+    if (fails >= 5) {
+      await _clearPasswordReset();
+      throw const StoreError(StoreErrorCode.invalidResetCode);
+    }
     final got = sha256.convert(utf8.encode('$salt:$code')).toString();
     if (expected == null || got != expected) {
+      final nextFails = fails + 1;
+      if (nextFails >= 5) {
+        await _clearPasswordReset();
+      } else {
+        await _account.put('pwResetFails', '$nextFails');
+      }
       throw const StoreError(StoreErrorCode.invalidResetCode);
     }
     await _account.put('accountSalt', _uuid.v4());
@@ -439,11 +452,11 @@ class OfflineStore {
     await _account.delete('pwResetHash');
     await _account.delete('pwResetExp');
     await _account.delete('pwResetEmail');
+    await _account.delete('pwResetFails');
   }
 
   String _sixDigitCode() {
-    final n = DateTime.now().microsecondsSinceEpoch ^ _uuid.v4().hashCode;
-    final code = (n.abs() % 1000000).toString().padLeft(6, '0');
+    final code = math.Random.secure().nextInt(1000000).toString().padLeft(6, '0');
     return code;
   }
 
@@ -555,17 +568,30 @@ class OfflineStore {
   Map<String, dynamic>? _read(String key) {
     final raw = _progress.get(key);
     if (raw == null) return null;
-    return (jsonDecode(raw) as Map).cast<String, dynamic>();
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? decoded.cast<String, dynamic>() : null;
+    } on FormatException {
+      return null;
+    }
   }
+
+  /// Fast O(1) count of queued sync ops without decoding JSON payloads.
+  int get pendingOpCount => _queue.length;
 
   /// Queued ops, oldest first.
   List<SyncOp> get pendingOps {
-    final ops = _queue.values
-        .map(
-          (raw) =>
-              SyncOp.fromJson((jsonDecode(raw) as Map).cast<String, dynamic>()),
-        )
-        .toList();
+    final ops = <SyncOp>[];
+    for (final raw in _queue.values) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          ops.add(SyncOp.fromJson(decoded.cast<String, dynamic>()));
+        }
+      } on Object {
+        // Skip malformed entry rather than crashing the sync queue.
+      }
+    }
     ops.sort((a, b) => a.clientUpdatedAt.compareTo(b.clientUpdatedAt));
     return ops;
   }
@@ -595,12 +621,15 @@ class OfflineStore {
     required int xpEarned,
   }) async {
     final now = DateTime.now().toUtc();
+    final prev = progressFor(childId, lessonId);
+    final prevScore = (prev?['scorePct'] as int?) ?? 0;
+    final bestScore = math.max(prevScore, scorePct);
     await _progress.put(
       'lesson:$childId:$lessonId',
       jsonEncode({
         'lessonId': lessonId,
         'status': 'completed',
-        'scorePct': scorePct,
+        'scorePct': bestScore,
         'timeSpentS': timeSpentS,
         'clientUpdatedAt': now.toIso8601String(),
       }),
@@ -638,13 +667,17 @@ class OfflineStore {
     final now = DateTime.now().toUtc();
     final prev = lastQuizAttempt(childId, quizId);
     final prevStars = (prev?['stars'] as int?) ?? 0;
-    final bestStars = stars > prevStars ? stars : prevStars;
+    final prevScore = (prev?['scorePct'] as int?) ?? 0;
+    final prevPassed = (prev?['passed'] as bool?) ?? false;
+    final bestStars = math.max(stars, prevStars);
+    final bestScore = math.max(scorePct, prevScore);
+    final everPassed = passed || prevPassed;
     await _progress.put(
       'quiz:$childId:$quizId',
       jsonEncode({
         'quizId': quizId,
-        'scorePct': scorePct,
-        'passed': passed,
+        'scorePct': bestScore,
+        'passed': everPassed,
         'stars': bestStars,
         'attemptedAt': now.toIso8601String(),
       }),

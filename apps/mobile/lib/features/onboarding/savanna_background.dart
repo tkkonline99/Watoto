@@ -105,10 +105,12 @@ class _SavannaSceneState extends State<SavannaScene>
             ),
           ),
         ),
-        AnimatedBuilder(
-          animation: _ambient,
-          builder: (context, _) =>
-              _SavannaDecor(t: _ambient.value, bedtime: widget.bedtime),
+        RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _ambient,
+            builder: (context, _) =>
+                _SavannaDecor(t: _ambient.value, bedtime: widget.bedtime),
+          ),
         ),
         if (widget.bedtime)
           const IgnorePointer(
@@ -392,7 +394,10 @@ class _SavannaDecor extends StatelessWidget {
         Positioned(
           bottom: 18,
           left: 12,
-          child: Text('🌳', style: TextStyle(fontSize: 72 + _wave(0.2, 1.5))),
+          child: Transform.scale(
+            scale: 1.0 + _wave(0.2, 0.02),
+            child: const Text('🌳', style: TextStyle(fontSize: 72)),
+          ),
         ),
         Positioned(
           top: 150 + _wave(0.1, 10),

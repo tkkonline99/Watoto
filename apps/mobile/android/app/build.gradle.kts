@@ -65,10 +65,20 @@ android {
 
     buildTypes {
         release {
-            // Use the real upload key when one is configured (CI secrets or local
-            // key.properties); otherwise fall back to debug so local release runs still work.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // Use the real upload key when configured (CI secrets or local key.properties).
+            // In CI release tag runs, fail hard rather than silently producing a debug-signed AAB.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
+            } else if (System.getenv("CI") == "true") {
+                throw GradleException(
+                    "CI release build requires upload keystore (android/upload.jks + ANDROID_KEYSTORE_*)."
+                )
             } else {
                 logger.warn(
                     "WATOTO RELEASE WARNING: No upload keystore found (android/key.properties or ANDROID_KEYSTORE_*). " +

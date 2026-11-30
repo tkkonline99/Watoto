@@ -72,15 +72,17 @@ class _ConfettiBurstState extends State<ConfettiBurst>
       return const SizedBox.shrink();
     }
     return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _ctl,
-        builder: (context, _) {
-          if (_ctl.isCompleted) return const SizedBox.shrink();
-          return CustomPaint(
-            size: Size.infinite,
-            painter: _ConfettiPainter(_particles, _ctl.value),
-          );
-        },
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _ctl,
+          builder: (context, _) {
+            if (_ctl.isCompleted) return const SizedBox.shrink();
+            return CustomPaint(
+              size: Size.infinite,
+              painter: _ConfettiPainter(_particles, _ctl.value),
+            );
+          },
+        ),
       ),
     );
   }

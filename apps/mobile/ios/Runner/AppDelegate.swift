@@ -68,13 +68,18 @@ import UIKit
         result(nil)
         return
       }
+      let accountToken = args["accountToken"] as? String
       do {
         let products = try await Product.products(for: [productId])
         guard let product = products.first else {
           result(nil)
           return
         }
-        let purchaseResult = try await product.purchase()
+        var purchaseOptions: Set<Product.PurchaseOption> = []
+        if let rawToken = accountToken, let tokenUuid = UUID(uuidString: rawToken) {
+          purchaseOptions.insert(.appAccountToken(tokenUuid))
+        }
+        let purchaseResult = try await product.purchase(options: purchaseOptions)
         switch purchaseResult {
         case .success(let verification):
           if case .verified(let transaction) = verification {
@@ -129,16 +134,22 @@ import UIKit
           return
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)),
-              recognizer.isAvailable else {
+              recognizer.isAvailable,
+              recognizer.supportsOnDeviceRecognition else {
           self.finishSpeech(with: nil)
           return
         }
         do {
           let audioSession = AVAudioSession.sharedInstance()
-          try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
+          try audioSession.setCategory(
+            .playAndRecord,
+            mode: .measurement,
+            options: [.defaultToSpeaker, .duckOthers]
+          )
           try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
 
           let request = SFSpeechAudioBufferRecognitionRequest()
+          request.requiresOnDeviceRecognition = true
           request.shouldReportPartialResults = true
           self.speechRequest = request
 
@@ -189,6 +200,9 @@ import UIKit
     speechRequest?.endAudio()
     speechRequest = nil
     speechTask = nil
+    // Restore standard playback audio session so TTS and SFX are never muted.
+    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+    try? AVAudioSession.sharedInstance().setActive(true)
     pendingSpeechResult?(transcript)
     pendingSpeechResult = nil
     lastTranscript = nil

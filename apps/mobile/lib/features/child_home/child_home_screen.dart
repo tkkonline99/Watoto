@@ -25,6 +25,7 @@ import '../../features/gamification/rewards.dart';
 import '../../features/gamification/savanna_world.dart';
 import '../../features/gamification/today_quest.dart';
 import '../../features/gamification/word_of_the_day.dart';
+import '../../features/library/content_i18n.dart';
 import '../../features/library/library_repository.dart';
 import '../../features/onboarding/guided_tour.dart';
 import '../../features/onboarding/savanna_background.dart';
@@ -300,12 +301,23 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
                 const SizedBox(height: 14),
                 KiboMemoryBoostCard(
                   recommendation: memoryBoost,
+                  localizedTitle: itemTitle(
+                    ref.watch(contentI18nProvider).asData?.value,
+                    lang,
+                    memoryBoost.item,
+                  ),
                   locale: lang,
                   onLaunch: () async {
-                    await store.grantCoins(child.id, memoryBoost.bonusCoins);
-                    ref.read(economyTickProvider.notifier).state++;
-                    if (!context.mounted) return;
-                    unawaited(context.push('/play/${memoryBoost.item.id}'));
+                    final activeId = child.id;
+                    final bonus = memoryBoost.bonusCoins;
+                    await context.push('/play/${memoryBoost.item.id}');
+                    final today = dayKeyOf(DateTime.now());
+                    final claimKey = 'memory_boost_day:$activeId';
+                    if (store.getCustomSetting(claimKey) != today) {
+                      await store.setCustomSetting(claimKey, today);
+                      await store.grantCoins(activeId, bonus);
+                      ref.read(economyTickProvider.notifier).state++;
+                    }
                   },
                 ),
               ],
@@ -320,7 +332,13 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
                     child: FilledButton.tonalIcon(
                       onPressed: () => context.push('/sandbox'),
                       icon: const Icon(Icons.palette_rounded),
-                      label: const Text('Creative Corner'),
+                      label: Text(
+                        switch (lang) {
+                          'sw' => 'Kona ya Ubunifu',
+                          'fr' => 'Coin Créatif',
+                          _ => 'Creative Corner',
+                        },
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -328,7 +346,13 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
                     child: OutlinedButton.icon(
                       onPressed: () => context.push('/placement'),
                       icon: const Icon(Icons.explore_rounded),
-                      label: const Text('Find My Level'),
+                      label: Text(
+                        switch (lang) {
+                          'sw' => 'Tafuta Ngazi Yangu',
+                          'fr' => 'Trouver Mon Niveau',
+                          _ => 'Find My Level',
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -1444,8 +1468,11 @@ class _DailyChallengeCard extends ConsumerWidget {
         );
         if (resolved != null &&
             store.dailyChallengeTargetId(child.id) == null) {
-          // Fire-and-forget pin; next rebuild sees the stable target.
-          store.setDailyChallengeTarget(child.id, resolved.itemId);
+          final targetChildId = child.id;
+          final targetItemId = resolved.itemId;
+          Future.microtask(
+            () => store.setDailyChallengeTarget(targetChildId, targetItemId),
+          );
         }
         return resolved;
       },
@@ -1771,62 +1798,56 @@ class _AiKidToolsRow extends StatelessWidget {
       _ => '🎯🤖 AI Smart Practice',
     };
 
-    return ExcludeSemantics(
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              key: const ValueKey('open-ai-story-weaver-button'),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.88),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            key: const ValueKey('open-ai-story-weaver-button'),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.88),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
               ),
-              onPressed: () => showAiStoryWeaver(context),
-              child: RichText(
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                text: TextSpan(
-                  text: storyLabel,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: WatotoColors.deep,
-                  ),
-                ),
+            ),
+            onPressed: () => showAiStoryWeaver(context),
+            child: Text(
+              storyLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton(
-              key: const ValueKey('open-ai-smart-practice-button'),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.88),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: OutlinedButton(
+            key: const ValueKey('open-ai-smart-practice-button'),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.88),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
               ),
-              onPressed: () => showAiSmartPractice(context),
-              child: RichText(
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                text: TextSpan(
-                  text: practiceLabel,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: WatotoColors.deep,
-                  ),
-                ),
+            ),
+            onPressed: () => showAiSmartPractice(context),
+            child: Text(
+              practiceLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1837,14 +1858,23 @@ class _BedtimeToggleButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ExcludeSemantics(
+    final lang = ref.watch(localeProvider).languageCode;
+    final label = switch (lang) {
+      'sw' => bedtime ? 'Hali ya Mchana' : 'Hali ya Usiku Mwema',
+      'fr' => bedtime ? 'Mode Jour' : 'Mode Bonne Nuit',
+      _ => bedtime ? 'Daytime Mode' : 'Bedtime Mode',
+    };
+    return Semantics(
+      button: true,
+      toggled: bedtime,
+      label: label,
       child: InkWell(
         key: const ValueKey('bedtime-mode-toggle'),
         customBorder: const CircleBorder(),
         onTap: () => ref.read(bedtimeModeProvider.notifier).toggle(),
         child: Container(
-          width: 46,
-          height: 46,
+          width: 48,
+          height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: bedtime ? const Color(0xFF28234A) : Colors.white,

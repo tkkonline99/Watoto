@@ -153,10 +153,8 @@ PurchaseBridge defaultPurchaseBridge() =>
 
 /// Prefer native store bridge when free-only is off and sandbox is off.
 PurchaseBridge productionAwarePurchaseBridge() {
-  // Lazy import path: iap_bridge.dart documents StoreKit/Play wiring.
-  if (!sandboxIapEnabled && !publishFreeOnly) {
-    // Still unconfigured until in_app_purchase is added — explicit seam.
-    return UnconfiguredPurchaseBridge();
+  if (!sandboxIapEnabled && !publishFreeOnly && !kIsWeb) {
+    return StoreKitPlayPurchaseBridge();
   }
   return defaultPurchaseBridge();
 }

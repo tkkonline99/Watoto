@@ -21,12 +21,12 @@ const progressPayloadSchema = z.object({
   lessonId: contentId,
   status: z.enum(['not_started', 'in_progress', 'completed', 'mastered']),
   scorePct: z.number().int().min(0).max(100).optional(),
-  timeSpentS: z.number().int().min(0).default(0),
+  timeSpentS: z.number().int().min(0).max(86400).default(0),
 });
 
 const quizPayloadSchema = z.object({
   quizId: contentId,
-  durationS: z.number().int().min(0).default(0),
+  durationS: z.number().int().min(0).max(86400).default(0),
   answers: z
     .array(
       z.object({
@@ -81,13 +81,19 @@ export class SyncService {
       throw e;
     }
 
-    switch (op.opType) {
-      case 'lesson_progress':
-        return this.applyLessonProgress(childId, op);
-      case 'quiz_attempt':
-        return this.applyQuizAttempt(childId, op);
-      case 'story_read':
-        return this.applyStoryRead(childId, op);
+    try {
+      switch (op.opType) {
+        case 'lesson_progress':
+          return await this.applyLessonProgress(childId, op);
+        case 'quiz_attempt':
+          return await this.applyQuizAttempt(childId, op);
+        case 'story_read':
+          return await this.applyStoryRead(childId, op);
+      }
+    } catch (err) {
+      // Remove the idempotency marker if downstream persistence failed so client retries succeed.
+      await this.prisma.syncOp.delete({ where: { clientOpId: op.clientOpId } }).catch(() => undefined);
+      throw err;
     }
   }
 

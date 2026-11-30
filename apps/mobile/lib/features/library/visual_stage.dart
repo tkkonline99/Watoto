@@ -88,6 +88,7 @@ class _TokenDisc extends StatelessWidget {
               photoAsset!,
               width: 150,
               height: 150,
+              cacheWidth: (150 * MediaQuery.devicePixelRatioOf(context)).round().clamp(150, 512),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => glyphChild,
             ),
@@ -102,11 +103,15 @@ class _Slot extends StatelessWidget {
   final String brief;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-        path,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => StripedPlaceholder(brief: brief),
-      );
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Image.asset(
+      path,
+      cacheWidth: (260 * dpr).round().clamp(256, 512),
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => StripedPlaceholder(brief: brief),
+    );
+  }
 }
 
 /// The framed brief for art that has not been drawn yet.

@@ -20,9 +20,13 @@ describe('loadConfig', () => {
     expect(cfg.port).toBe(3000);
   });
 
-  it('rejects the default JWT secret in production', () => {
+  it('rejects the default JWT secret in production and staging', () => {
     process.env.NODE_ENV = 'production';
     delete process.env.JWT_SECRET;
+    expect(() => loadConfig()).toThrow(/JWT_SECRET/);
+
+    resetConfigForTests();
+    process.env.NODE_ENV = 'staging';
     expect(() => loadConfig()).toThrow(/JWT_SECRET/);
   });
 

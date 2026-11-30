@@ -153,9 +153,11 @@ class _MascotWidgetState extends State<MascotWidget>
             ),
           );
           if (widget.onTap != null) {
-            return GestureDetector(onTap: widget.onTap, child: body);
+            return RepaintBoundary(
+              child: GestureDetector(onTap: widget.onTap, child: body),
+            );
           }
-          return body;
+          return RepaintBoundary(child: body);
         },
       ),
     );

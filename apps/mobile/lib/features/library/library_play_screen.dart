@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/audio/narration.dart';
 import '../../core/audio/sound_effects.dart';
+import '../../core/config/publish_config.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
@@ -151,11 +152,12 @@ class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
   @override
   void initState() {
     super.initState();
-    if (widget.isSubscribed) {
+    final store = ref.read(offlineStoreProvider);
+    if (widget.isSubscribed ||
+        (publishFreeOnly && !store.hasExplicitDailyPlayLimit)) {
       _allowed = true;
       return;
     }
-    final store = ref.read(offlineStoreProvider);
     _allowed = store.canPlayActivity();
     if (_allowed) {
       Future.microtask(

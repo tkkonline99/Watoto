@@ -41,12 +41,12 @@ List under **Education** as the primary category on both stores. Watoto spans Bi
 > Every lesson, quiz, and story is available in English, French, and Swahili, with read-aloud audio and captions, and the content celebrates diverse characters and families.
 >
 > • Birth–Grade 4, ten stages that grow with your child
-> • Lessons, quizzes, and stories — hundreds of activities
+> • Lessons, quizzes, and stories — 684 interactive activities
 > • Three languages with audio and captions
 > • Fully offline; private by design
 > • No ads, ever
 >
-> Premium unlocks the full curriculum, offline downloads, and multiple child profiles. Subscriptions are managed by your app store and renew automatically unless cancelled.
+> All 10 stages (ages 0–10) and multiple child profiles are included in the free offline launch. *(If shipping with paid subscriptions enabled via `PUBLISH_FREE_ONLY=false`, disclose subscription auto-renewal terms here.)*
 
 ## Localized metadata
 
@@ -54,15 +54,13 @@ List under **Education** as the primary category on both stores. Watoto spans Bi
 - Title: `Watoto : apprendre et grandir`
 - Subtitle (30): `Naissance à 10 ans, sans pub`
 - Short description (80): `Apprentissage sans pub, 0–10 ans, en anglais, français et swahili. Hors ligne.`
-- Long (short form): `Watoto Un espace calme et sans publicité où les enfants de 0 à 10 ans apprennent et grandissent : leçons interactives, quiz sans pression et histoires lues à voix haute, en lecture, maths, sciences, et premiers pas en code. Pensé pour rassurer les parents : aucune publicité, aucun pistage, aucun minuteur. Tout fonctionne hors ligne. Disponible en anglais, français et swahili, avec audio et sous-titres.`
+- Long (short form): `Watoto est un espace calme et sans publicité où les enfants de 0 à 10 ans apprennent et grandissent : leçons interactives, quiz sans pression et histoires lues à voix haute, en lecture, maths, sciences, et premiers pas en code. Pensé pour rassurer les parents : aucune publicité, aucun pistage, aucun minuteur. Tout fonctionne hors ligne. Disponible en anglais, français et swahili, avec audio et sous-titres.`
 
 **Swahili**
 - Title: `Watoto: Jifunze na Ukue`
 - Subtitle (30): `Kuzaliwa hadi miaka 10, bila matangazo`
 - Short description (80): `Kujifunza bila matangazo, miaka 0–10, kwa Kiingereza, Kifaransa na Kiswahili.`
 - Long (short form): `Watoto ni mahali tulivu, bila matangazo, ambapo watoto kuanzia kuzaliwa hadi miaka 10 hujifunza na kukua: masomo shirikishi, maswali bila shinikizo, na hadithi za kusomwa kwa sauti — kusoma, hisabati, sayansi, na misingi ya kupanga programu. Imeundwa ili wazazi waamini: hakuna matangazo, hakuna ufuatiliaji, hakuna saa za kubana. Hufanya kazi nje ya mtandao. Inapatikana kwa Kiingereza, Kifaransa na Kiswahili, ikiwa na sauti na manukuu.`
-
-*(Fix the FR long-description opening word "Watoto" to "Watoto" — placeholder typo left visible so it isn't missed.)*
 
 ## Age rating
 
@@ -75,10 +73,13 @@ All content is non-objectionable; answer every violence/sexual-content/profanity
 
 **Data used to track you:** None. **Tracking (ATT):** the app does not track and does not use IDFA.
 
+- **Default offline-only build (`PUBLISH_FREE_ONLY=true`, Firebase unconfigured):** Select **"Data Not Collected"** — all profiles and progress remain strictly on-device.
+- **When cloud sync (`Firebase`) is enabled:** declare the table below:
+
 | Data type | Collected | Linked to user | Purpose |
 |---|---|---|---|
-| Contact Info — Email address | Yes (account holder) | Yes | App Functionality, Account Management |
-| User Content — child nickname, learning progress | Yes | Yes | App Functionality |
+| Contact Info — Email address | Optional (parent account holder only) | Yes | App Functionality, Account Management |
+| User Content — child nickname, learning progress | Optional (cloud sync) | Yes | App Functionality |
 | Usage Data — product interaction (aggregate) | [Optional] | Yes | Analytics (privacy-preserving) |
 | Diagnostics — crash & performance, coarse region | [Optional] | Yes | App Functionality / Diagnostics |
 
@@ -86,15 +87,17 @@ No data is collected from children beyond the parent-created profile and progres
 
 ## Google Play — Data Safety form
 
-- **Is data collected/shared?** Collected: yes. **Shared with third parties for their own use:** No. (Cloud hosting, payment, and crash reporting act as our processors, not for their own purposes.)
-- **Is data sold?** No.
-- **Encrypted in transit?** Yes.
-- **Can users request deletion?** Yes — in-app parent area and [privacy@watoto.app]; deletion runbook in `PRIVACY_POLICY.md`.
-- **Committed to Play Families policy?** Yes.
+- **Default offline-only build:** Select **"No, my app does not collect or share any user data."**
+- **When cloud sync (`Firebase`) is enabled:**
+  - **Is data collected/shared?** Collected: yes (optional parent cloud sync). **Shared with third parties for their own use:** No.
+  - **Is data sold?** No.
+  - **Encrypted in transit?** Yes.
+  - **Can users request deletion?** Yes — in-app parent area (`Account → Delete account`) and `privacy@watoto.app`; deletion runbook in `PRIVACY_POLICY.md`.
+  - **Committed to Play Families policy?** Yes.
 
 | Data type | Collected | Purpose | Optional? |
 |---|---|---|---|
-| Personal info — Email address | Yes | Account management, app functionality | Required |
+| Personal info — Email address | Yes (when cloud account created) | Account management, app functionality | Optional (PIN-only offline supported) |
 | App activity — learning progress, in-app actions | Yes | App functionality; aggregate analytics | Progress required; analytics optional |
 | App info & performance — crash logs, diagnostics | Yes | Stability | Optional |
 | Device/other IDs | No | — | — |

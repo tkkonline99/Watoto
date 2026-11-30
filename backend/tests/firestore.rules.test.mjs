@@ -11,12 +11,21 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from "firebase/firestore";
 
 let env;
 const PARENT = "parent_a";
 const OTHER = "parent_b";
-const asUser = (uid) => env.authenticatedContext(uid).firestore();
+const asUser = (uid, token = {}) => env.authenticatedContext(uid, token).firestore();
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -41,50 +50,77 @@ test("a different signed-in user cannot read someone else's account", async () =
   await assertFails(getDoc(doc(asUser(OTHER), `accounts/${PARENT}`)));
 });
 
-test("client cannot set the server-only entitlement field", async () => {
+test("client cannot set or tamper with server-only entitlement, purgeAfter, or playCredits fields", async () => {
   const db = asUser(PARENT);
   await assertFails(setDoc(doc(db, `accounts/${PARENT}`), { email: "p@example.com", plan: "premium" }));
+  await assertFails(setDoc(doc(db, `accounts/${PARENT}`), { email: "p@example.com", playCredits: 999 }));
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), `accounts/${PARENT}`), {
+      email: "p@example.com",
+      purgeAfter: Timestamp.fromMillis(Date.now() + 86400_000),
+    });
+  });
+  await assertFails(
+    updateDoc(doc(db, `accounts/${PARENT}`), {
+      purgeAfter: Timestamp.fromMillis(Date.now() + 999999999_000),
+    }),
+  );
+  await assertFails(updateDoc(doc(db, `accounts/${PARENT}`), { playCredits: 500 }));
 });
 
 test("child profile rejects PII fields", async () => {
   const db = asUser(PARENT);
   await assertSucceeds(setDoc(doc(db, `accounts/${PARENT}/profiles/k1`), { displayName: "Kiddo", ageBand: "4-5" }));
   await assertFails(setDoc(doc(db, `accounts/${PARENT}/profiles/k2`), { displayName: "Kid", ageBand: "4-5", realName: "Real Name" }));
+  await assertFails(setDoc(doc(db, `accounts/${PARENT}/profiles/k3`), { displayName: "Kid", ageBand: "4-5", birthDate: "2020-01-01" }));
 });
 
 test("consent ledger is immutable to clients", async () => {
   const db = asUser(PARENT);
   const c = doc(db, `accounts/${PARENT}/consents/c1`);
-  await assertSucceeds(setDoc(c, { method: "id-check", scope: "all", policyVersion: "2026-06" }));
-  await assertFails(setDoc(c, { method: "tampered", scope: "all", policyVersion: "2026-06" }));
+  await assertSucceeds(setDoc(c, { method: "id-check", scope: "all", policyVersion: "2026-06-01" }));
+  await assertFails(setDoc(c, { method: "tampered", scope: "all", policyVersion: "2026-06-01" }));
 });
 
-test("progress writes are last-write-wins by updatedAt", async () => {
+test("progress writes are last-write-wins by updatedAt and block far-future timestamps", async () => {
   const db = asUser(PARENT);
   const pr = doc(db, `accounts/${PARENT}/profiles/k1/progress/s01.math.lesson.01`);
   await assertSucceeds(setDoc(pr, { status: "completed", updatedAt: Timestamp.fromMillis(2000) }));
   await assertFails(setDoc(pr, { status: "stale", updatedAt: Timestamp.fromMillis(1000) }));
+  await assertFails(setDoc(pr, { status: "future_lockout", updatedAt: Timestamp.fromMillis(4102444800000) }));
 });
 
-test("classroom owner can update their classroom, but another user cannot hijack it", async () => {
+test("classroom owner can update, students can get by code, but global list & anonymous creation are denied", async () => {
   const ownerDb = asUser(PARENT);
   const otherDb = asUser(OTHER);
+  const anonDb = asUser("anon_1", { firebase: { sign_in_provider: "anonymous" } });
   const roomRef = doc(ownerDb, "classrooms/ROOM01");
   await assertSucceeds(setDoc(roomRef, { ownerUid: PARENT, classCode: "ROOM01", focusSubject: "math" }));
   await assertSucceeds(setDoc(roomRef, { ownerUid: PARENT, classCode: "ROOM01", focusSubject: "science" }));
+  await assertSucceeds(getDoc(doc(otherDb, "classrooms/ROOM01")));
+  await assertFails(getDocs(collection(otherDb, "classrooms")));
+  await assertFails(
+    setDoc(doc(anonDb, "classrooms/ANON01"), { ownerUid: "anon_1", classCode: "ANON01", focusSubject: "math" }),
+  );
   await assertFails(
     setDoc(doc(otherDb, "classrooms/ROOM01"), { ownerUid: OTHER, classCode: "ROOM01", focusSubject: "hijacked" }),
   );
 });
 
-test("roster entry owner can update their check-in, but another user cannot overwrite it", async () => {
-  const parentDb = asUser(PARENT);
-  const otherDb = asUser(OTHER);
+test("roster entry is readable/deletable only by student's parent or classroom teacher", async () => {
+  const teacherDb = asUser(PARENT);
+  const studentParentDb = asUser(OTHER);
+  const strangerDb = asUser("stranger_c");
   await assertSucceeds(
-    setDoc(doc(parentDb, "classrooms/ROOM02"), { ownerUid: PARENT, classCode: "ROOM02", focusSubject: "reading" }),
+    setDoc(doc(teacherDb, "classrooms/ROOM02"), { ownerUid: PARENT, classCode: "ROOM02", focusSubject: "reading" }),
   );
   const entryPath = "classrooms/ROOM02/roster/student1";
-  await assertSucceeds(setDoc(doc(parentDb, entryPath), { accountUid: PARENT, nickname: "Amani" }));
-  await assertSucceeds(setDoc(doc(parentDb, entryPath), { accountUid: PARENT, nickname: "Amani K" }));
-  await assertFails(setDoc(doc(otherDb, entryPath), { accountUid: OTHER, nickname: "Spoofed" }));
+  await assertSucceeds(
+    setDoc(doc(studentParentDb, entryPath), { accountUid: OTHER, nickname: "Amani", completedCount: 4 }),
+  );
+  await assertSucceeds(getDoc(doc(studentParentDb, entryPath)));
+  await assertSucceeds(getDoc(doc(teacherDb, entryPath)));
+  await assertFails(getDoc(doc(strangerDb, entryPath)));
+  await assertFails(getDocs(collection(strangerDb, "classrooms/ROOM02/roster")));
+  await assertSucceeds(deleteDoc(doc(studentParentDb, entryPath)));
 });

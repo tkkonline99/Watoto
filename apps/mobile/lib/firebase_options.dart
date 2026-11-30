@@ -128,7 +128,7 @@ class DefaultFirebaseOptions {
     storageBucket: _storageBucket,
     iosBundleId: String.fromEnvironment(
       'FIREBASE_IOS_BUNDLE_ID',
-      defaultValue: 'com.watoto.watotoMobile',
+      defaultValue: 'app.watoto.watotoMobile',
     ),
   );
 
@@ -152,7 +152,7 @@ class DefaultFirebaseOptions {
     storageBucket: _storageBucket,
     iosBundleId: String.fromEnvironment(
       'FIREBASE_IOS_BUNDLE_ID',
-      defaultValue: 'com.watoto.watotoMobile',
+      defaultValue: 'app.watoto.watotoMobile',
     ),
   );
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../offline/offline_providers.dart';
 import '../state/app_state.dart';
 import '../theme/watoto_theme.dart';
 import 'narration.dart';
@@ -77,6 +78,7 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
 
   void _startTurn() {
     final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final store = ref.read(offlineStoreProvider);
     setState(() {
       _listening = true;
       _done = false;
@@ -86,8 +88,13 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
       _pulse.repeat(reverse: true);
     }
     ref.read(soundEffectsProvider).tap();
-    final lang = ref.read(localeProvider).languageCode;
-    unawaited(_listenMic(lang));
+    // Strictly honor COPPA parental consent (`consent.voiceRecording`) before
+    // opening the OS/browser speech recognizer. Without mic consent, children
+    // still practice self-paced read-aloud and tap "I read it!" manually.
+    if (store.consent.voiceRecording) {
+      final lang = ref.read(localeProvider).languageCode;
+      unawaited(_listenMic(lang));
+    }
   }
 
   Future<void> _listenMic(String lang) async {
@@ -125,6 +132,33 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(localeProvider).languageCode;
+    final doneLabel = switch (lang) {
+      'sw' => 'Umesoma vizuri sana! 🌟',
+      'fr' => 'Bravo pour la lecture à voix haute ! 🌟',
+      _ => 'Great reading aloud! 🌟',
+    };
+    final readNowLabel = switch (lang) {
+      'sw' => _heardText != null ? 'Nimesikia: "$_heardText"' : 'Soma kwa sauti sasa…',
+      'fr' => _heardText != null ? 'Entendu : « $_heardText »' : 'Lis à voix haute maintenant…',
+      _ => _heardText != null ? 'Heard: "$_heardText"' : 'Read aloud now…',
+    };
+    final iReadItLabel = switch (lang) {
+      'sw' => 'Nimesoma!',
+      'fr' => 'J’ai lu !',
+      _ => 'I read it!',
+    };
+    final myTurnLabel = switch (lang) {
+      'sw' => 'Zamu yangu kusoma',
+      'fr' => 'À mon tour de lire',
+      _ => 'My turn to read',
+    };
+    final hearTooltip = switch (lang) {
+      'sw' => 'Sikiliza sentensi',
+      'fr' => 'Écouter la phrase',
+      _ => 'Hear sentence',
+    };
+
     if (_done) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -132,9 +166,9 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
           color: WatotoColors.leaf.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(999),
         ),
-        child: const Text(
-          'Great reading aloud! 🌟',
-          style: TextStyle(
+        child: Text(
+          doneLabel,
+          style: const TextStyle(
             fontWeight: FontWeight.w800,
             color: WatotoColors.leaf,
           ),
@@ -160,7 +194,7 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
             ),
           ),
           Text(
-            _heardText != null ? 'Heard: "$_heardText"' : 'Read aloud now…',
+            readNowLabel,
             style: const TextStyle(
               fontWeight: FontWeight.w700,
               color: WatotoColors.deep,
@@ -168,7 +202,7 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
           ),
           FilledButton.tonal(
             onPressed: _finishTurn,
-            child: const Text('I read it!'),
+            child: Text(iReadItLabel),
           ),
         ],
       );
@@ -182,10 +216,10 @@ class _ReadAloudPracticeBarState extends ConsumerState<ReadAloudPracticeBar>
         OutlinedButton.icon(
           onPressed: _startTurn,
           icon: const Icon(Icons.mic_none_rounded, size: 18),
-          label: const Text('My turn to read'),
+          label: Text(myTurnLabel),
         ),
         IconButton(
-          tooltip: 'Hear sentence',
+          tooltip: hearTooltip,
           onPressed: _hearModel,
           icon: const Icon(Icons.volume_up_rounded),
         ),

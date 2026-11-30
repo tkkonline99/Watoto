@@ -9,6 +9,7 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.ConsumeParams
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
@@ -217,7 +218,13 @@ class MainActivity : FlutterActivity() {
             return
         }
 
-        if (!purchased.isAcknowledged) {
+        val isConsumable = purchased.products.any { it.startsWith("watoto.credits.") }
+        if (isConsumable) {
+            val consumeParams = ConsumeParams.newBuilder()
+                .setPurchaseToken(purchased.purchaseToken)
+                .build()
+            billingClient?.consumeAsync(consumeParams) { _, _ -> /* allow repeat credit purchases */ }
+        } else if (!purchased.isAcknowledged) {
             val ackParams = AcknowledgePurchaseParams.newBuilder()
                 .setPurchaseToken(purchased.purchaseToken)
                 .build()

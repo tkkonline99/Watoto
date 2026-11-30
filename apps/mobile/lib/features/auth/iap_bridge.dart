@@ -6,11 +6,38 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'entitlements.dart';
+
+/// Fixed RFC 4122 UUIDv5 namespace matching `WATOTO_UUID_NAMESPACE` in
+/// `backend/functions/src/payments.ts`.
+const watotoUuidNamespace = '7c8e9b10-5c4a-4e2f-9a81-3d2c1b0f9e8a';
+
+/// Converts an arbitrary Firebase UID or device ID into a deterministic
+/// RFC 4122 UUIDv5 so StoreKit 2 `appAccountToken` always accepts it.
+String uidToStoreAccountToken(String uid) {
+  final uuidRegex = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+  if (uuidRegex.hasMatch(uid)) return uid.toLowerCase();
+  final hexNs = watotoUuidNamespace.replaceAll('-', '');
+  final nsBytes = Uint8List(16);
+  for (var i = 0; i < 16; i++) {
+    nsBytes[i] = int.parse(hexNs.substring(i * 2, i * 2 + 2), radix: 16);
+  }
+  final input = <int>[...nsBytes, ...utf8.encode(uid)];
+  final digest = Uint8List.fromList(sha1.convert(input).bytes);
+  digest[6] = (digest[6] & 0x0f) | 0x50;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  String h(int start, int end) => [
+    for (var i = start; i < end; i++) digest[i].toRadixString(16).padLeft(2, '0'),
+  ].join();
+  return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
+}
 
 /// Product metadata for parent paywall UI.
 class PremiumProduct {
@@ -73,9 +100,12 @@ class StoreKitPlayPurchaseBridge implements PurchaseBridge {
     String productId,
     String accountToken,
   ) async {
+    final normalizedToken = defaultTargetPlatform == TargetPlatform.iOS
+        ? uidToStoreAccountToken(accountToken)
+        : accountToken;
     final result = await _channel.invokeMapMethod<String, dynamic>('buy', {
       'productId': productId,
-      'accountToken': accountToken,
+      'accountToken': normalizedToken,
     });
     final receipt = result?['receipt'] as String?;
     if (receipt == null || receipt.isEmpty) {
@@ -213,6 +243,9 @@ Future<({bool valid, DateTime? expiry})> verifyStoreReceiptHttp({
         'WATOTO_VERIFY_PURCHASE_URL',
         defaultValue: 'http://localhost:3000/v1/billing/verify',
       );
+  if (kReleaseMode && !url.startsWith('https://')) {
+    throw StateError('Release builds require HTTPS for receipt verification.');
+  }
   final res = await httpClient
       .post(
         Uri.parse(url),

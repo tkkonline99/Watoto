@@ -13,7 +13,7 @@ import '../../core/widgets/mascot_widget.dart';
 
 /// App-bar or inline button that opens the child-safe "Ask Kibo ✨" Socratic AI
 /// helper sheet.
-class AskKiboButton extends StatelessWidget {
+class AskKiboButton extends ConsumerWidget {
   const AskKiboButton({
     super.key,
     required this.subject,
@@ -26,11 +26,19 @@ class AskKiboButton extends StatelessWidget {
   final String promptContext;
 
   @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(localeProvider).languageCode;
+    final label = switch (lang) {
+      'sw' => 'Muulize Kibo',
+      'fr' => 'Demander à Kibo',
+      _ => 'Ask Kibo AI',
+    };
+    return Semantics(
+      button: true,
+      label: label,
       child: IconButton(
         key: const ValueKey('ask-kibo-button'),
-        tooltip: 'Ask Kibo AI',
+        tooltip: label,
         icon: const Icon(
           Icons.auto_awesome_rounded,
           color: WatotoColors.mango,

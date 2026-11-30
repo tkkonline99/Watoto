@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Scans `<inputDir>/<lang>/*.mp3` (for en, sw, fr) and writes
- * `voice_pack_index.json` matching `VoicePackService` in the mobile app.
+ * Scans `<inputDir>/<lang>/*.mp3` and `<inputDir>/<lang>.zip` (for en, sw, fr)
+ * and writes `voice_pack_index.json` matching `VoicePackService` in the mobile app.
  *
  * Usage: node tools/generate_voice_pack_manifest.mjs <voice_packs_dir>
  */
@@ -11,9 +11,21 @@ import crypto from 'node:crypto';
 
 const rootDir = path.resolve(process.argv[2] ?? 'dist/voice_packs');
 const langs = ['en', 'sw', 'fr'];
-const index = { version: 1, generatedAt: new Date().toISOString(), packs: {} };
+const index = {
+  version: 2,
+  generatedAt: new Date().toISOString(),
+  zips: {},
+  packs: {},
+};
 
 for (const lang of langs) {
+  const zipPath = path.join(rootDir, `${lang}.zip`);
+  if (fs.existsSync(zipPath)) {
+    const zipBuf = fs.readFileSync(zipPath);
+    const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
+    index.zips[lang] = { bytes: zipBuf.length, sha256 };
+  }
+
   const dir = path.join(rootDir, lang);
   if (!fs.existsSync(dir)) {
     index.packs[lang] = { clipCount: 0, totalBytes: 0, files: [] };

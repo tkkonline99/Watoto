@@ -21,7 +21,11 @@ export class AuthController {
   @Post('dev-token')
   async devToken(@Body() body: unknown): Promise<{ accessToken: string }> {
     const config = loadConfig();
-    if (config.nodeEnv === 'production' || config.firebaseSaB64 !== '') {
+    if (
+      config.nodeEnv === 'production' ||
+      config.nodeEnv === 'staging' ||
+      config.firebaseSaB64 !== ''
+    ) {
       throw new ForbiddenException('dev-token is disabled');
     }
     const parsed = devTokenSchema.safeParse(body);

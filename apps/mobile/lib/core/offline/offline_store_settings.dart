@@ -341,6 +341,9 @@ extension OfflineStoreSettings on OfflineStore {
   /// Default number of free games/activities a child can play per day.
   static const int defaultDailyPlayLimit = 5;
 
+  /// Whether a parent has explicitly chosen a daily activity limit.
+  bool get hasExplicitDailyPlayLimit => _account.get('dailyPlayLimit') != null;
+
   /// Maximum free plays/games allowed per day (`0` = unlimited).
   int dailyPlayLimit() {
     final raw = _account.get('dailyPlayLimit');

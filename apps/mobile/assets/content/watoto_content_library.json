@@ -17468,7 +17468,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_literacy_lesson_04_4.png",
-            "alt": "Which letters are big, and which are little?"
+            "alt": "Which letter starts a person's name?"
           },
           "choices": [
             "Big letter",
@@ -18868,7 +18868,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_math_lesson_06_4.png",
-            "alt": "Make your own pattern with claps and stomps"
+            "alt": "Make your own pattern with claps and stomps, then tap!"
           }
         },
         {
@@ -20843,7 +20843,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_01_5.png",
-            "alt": "Which helper have you met in real life?"
+            "alt": "Think of a community helper you have met, then tap!"
           }
         }
       ]
@@ -20926,7 +20926,7 @@
           "visual": {
             "mode": "token",
             "ref": "family",
-            "alt": "What does your family do together?"
+            "alt": "Think of something your family loves to do together, then tap!"
           }
         },
         {
@@ -21031,7 +21031,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_03_4.png",
-            "alt": "Which of these have you been to?"
+            "alt": "Think of a place in your town you have visited, then tap!"
           }
         },
         {
@@ -21251,7 +21251,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_social_lesson_05_4.png",
-            "alt": "Who could you say thank you to today?"
+            "alt": "Think of someone you could say thank you to today, then tap!"
           }
         },
         {
@@ -21354,7 +21354,7 @@
           "visual": {
             "mode": "token",
             "ref": "earth",
-            "alt": "What could you do for the Earth this week?"
+            "alt": "Think of one kind thing you can do for the Earth this week, then tap!"
           }
         },
         {
@@ -22271,7 +22271,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_03_4.png",
-            "alt": "Which one are you closest to right now?"
+            "alt": "Notice how you feel right now, then tap!"
           }
         },
         {
@@ -22379,7 +22379,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_04_4.png",
-            "alt": "Has someone said sorry to you?"
+            "alt": "Remember how it felt when someone said sorry to you, then tap!"
           }
         },
         {
@@ -22487,7 +22487,7 @@
           "visual": {
             "mode": "token",
             "ref": "home",
-            "alt": "Who could you help at home today?"
+            "alt": "Think of someone you could help at home today, then tap!"
           }
         },
         {
@@ -22595,7 +22595,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_semotional_lesson_06_4.png",
-            "alt": "Think of something you could not do last year"
+            "alt": "Think of something you could not do last year, then tap!"
           }
         },
         {
@@ -23669,7 +23669,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_04_4.png",
-            "alt": "Run it once more, all the way through"
+            "alt": "To run the fixed code one more time!"
           }
         },
         {
@@ -23759,7 +23759,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_05_2.png",
-            "alt": "Now go down, down, left"
+            "alt": "Follow the path: down, down, left"
           }
         },
         {
@@ -23904,7 +23904,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_coding_lesson_06_4.png",
-            "alt": "Change one sound and play the loop again"
+            "alt": "To change one sound and play the loop again!"
           }
         },
         {
@@ -26434,7 +26434,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_reading_lesson_05_4.png",
-            "alt": "Make up your own -ig word, even a silly one"
+            "alt": "Make up your own -ig word, even a silly one!"
           }
         },
         {
@@ -27402,7 +27402,7 @@
           "visual": {
             "mode": "token",
             "ref": "season",
-            "alt": "Which season is it where you are now?"
+            "alt": "Outside — what season is it where you are now?"
           }
         },
         {
@@ -27647,7 +27647,7 @@
           "visual": {
             "mode": "token",
             "ref": "home",
-            "alt": "Which home would you build for yourself?"
+            "alt": "Imagine the cozy home you would build for yourself, then tap!"
           }
         },
         {
@@ -28745,7 +28745,7 @@
           "visual": {
             "mode": "token",
             "ref": "home",
-            "alt": "What is one rule in your own home?"
+            "alt": "Think of one helpful rule in your own home, then tap!"
           }
         },
         {
@@ -28866,7 +28866,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_03_4.png",
-            "alt": "One need and one want of your own"
+            "alt": "One need and one want of your own out loud, then tap!"
           }
         },
         {
@@ -28987,7 +28987,7 @@
           "visual": {
             "mode": "token",
             "ref": "job",
-            "alt": "What job would you like to try one day?"
+            "alt": "Think of a job you would like to try one day, then tap!"
           }
         },
         {
@@ -29235,7 +29235,7 @@
           "visual": {
             "mode": "token",
             "ref": "grown",
-            "alt": "Ask a grown-up what was different when they were small"
+            "alt": "Remember to ask a grown-up what was different when they were small, then tap!"
           }
         },
         {
@@ -43693,7 +43693,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_social_lesson_01_5.png",
-            "alt": "The continent you live on and tap it"
+            "alt": "Picture the continent you live on on the globe, then tap!"
           }
         },
         {

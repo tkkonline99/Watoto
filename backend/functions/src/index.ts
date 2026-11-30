@@ -6,7 +6,7 @@
  * deleting account data (PRIVACY_POLICY.md §9–§10 and Appendix A), and setting paid
  * entitlements after a verified store purchase (PAYMENTS spec — implemented in ./payments).
  *
- * Identity comes from Firebase Auth (see ../auth). The authenticated principal is the
+ * Identity comes from Firebase Auth. The authenticated principal is the
  * parent/account holder; request.auth.uid === the account document id.
  */
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
@@ -20,6 +20,7 @@ const db = getFirestore();
 
 export const GRACE_DAYS = 14;               // soft-delete grace before hard purge (see runbook)
 export const POLICY_VERSION = "2026-06-01"; // aligned with publish_config.dart consentPolicyVersionLabel
+export const ASK_KIBO_DAILY_LIMIT = 60;     // per-account daily quota for cloud AI responses
 
 function requireAuth(req: { auth?: { uid?: string } }): string {
   const uid = req.auth?.uid;
@@ -31,16 +32,16 @@ function requireAuth(req: { auth?: { uid?: string } }): string {
  * Record a parental-consent event in the append-only ledger.
  * data: { method: string; scope: string; profileId?: string }
  */
-export const recordConsent = onCall(async (req) => {
+export const recordConsent = onCall({ maxInstances: 20 }, async (req) => {
   const uid = requireAuth(req);
-  const method = String(req.data?.method ?? "");
-  const scope = String(req.data?.scope ?? "");
+  const method = String(req.data?.method ?? "").slice(0, 64);
+  const scope = String(req.data?.scope ?? "").slice(0, 128);
   if (!method || !scope) throw new HttpsError("invalid-argument", "method and scope are required.");
   const ref = db.collection("accounts").doc(uid).collection("consents").doc();
   await ref.set({
     method,
     scope,
-    profileId: req.data?.profileId ?? null,
+    profileId: req.data?.profileId ? String(req.data.profileId).slice(0, 64) : null,
     policyVersion: POLICY_VERSION,
     timestamp: FieldValue.serverTimestamp(),
   });
@@ -49,32 +50,45 @@ export const recordConsent = onCall(async (req) => {
 
 /**
  * Export everything we hold for this account: the account record, child profiles,
- * their progress, and the consent ledger. Backs the parental-review and GDPR
- * data-portability rights. Returns a single JSON object.
+ * their progress & creative state, owned classrooms, classroom check-ins, and the
+ * consent ledger. Backs the parental-review and GDPR/COPPA data-portability rights.
  */
-export const exportAccountData = onCall(async (req) => {
+export const exportAccountData = onCall({ maxInstances: 10 }, async (req) => {
   const uid = requireAuth(req);
   const accRef = db.collection("accounts").doc(uid);
   const acc = await accRef.get();
-  if (!acc.exists) throw new HttpsError("not-found", "No account data.");
 
   const profilesSnap = await accRef.collection("profiles").get();
   const profiles = [];
   for (const p of profilesSnap.docs) {
-    const progressSnap = await p.ref.collection("progress").get();
+    const [progressSnap, creativeSnap] = await Promise.all([
+      p.ref.collection("progress").get(),
+      p.ref.collection("creative").get(),
+    ]);
     profiles.push({
       id: p.id,
       profile: p.data(),
       progress: progressSnap.docs.map((d: QueryDocumentSnapshot) => ({ itemId: d.id, ...d.data() })),
+      creative: creativeSnap.docs.map((d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() })),
     });
   }
-  const consentsSnap = await accRef.collection("consents").get();
+  const [consentsSnap, classroomsSnap, rosterSnap] = await Promise.all([
+    accRef.collection("consents").get(),
+    db.collection("classrooms").where("ownerUid", "==", uid).get(),
+    db.collectionGroup("roster").where("accountUid", "==", uid).get(),
+  ]);
+
+  if (!acc.exists && profiles.length === 0 && consentsSnap.empty && classroomsSnap.empty && rosterSnap.empty) {
+    throw new HttpsError("not-found", "No account data.");
+  }
 
   return {
     exportedAt: new Date().toISOString(),
-    account: acc.data(),
+    account: acc.exists ? acc.data() : null,
     profiles,
     consents: consentsSnap.docs.map((d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() })),
+    classrooms: classroomsSnap.docs.map((d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() })),
+    rosterCheckIns: rosterSnap.docs.map((d: QueryDocumentSnapshot) => ({ path: d.ref.path, ...d.data() })),
   };
 });
 
@@ -83,48 +97,97 @@ export const exportAccountData = onCall(async (req) => {
  * purgeAfter date) so an accidental request can be reversed during the grace window;
  * the scheduled job below performs the irreversible purge.
  */
-export const requestAccountDeletion = onCall(async (req) => {
+export const requestAccountDeletion = onCall({ maxInstances: 10 }, async (req) => {
   const uid = requireAuth(req);
   const purgeAfter = Timestamp.fromMillis(Date.now() + GRACE_DAYS * 86400_000);
   await db.collection("accounts").doc(uid).set(
     { deletedAt: FieldValue.serverTimestamp(), purgeAfter },
-    { merge: true }
+    { merge: true },
   );
   return { ok: true, purgeAfter: purgeAfter.toDate().toISOString(), graceDays: GRACE_DAYS };
 });
 
 /**
+ * Cancel a pending soft-deletion during the grace window.
+ */
+export const cancelAccountDeletion = onCall({ maxInstances: 10 }, async (req) => {
+  const uid = requireAuth(req);
+  await db.collection("accounts").doc(uid).set(
+    { deletedAt: FieldValue.delete(), purgeAfter: FieldValue.delete() },
+    { merge: true },
+  );
+  return { ok: true };
+});
+
+/**
  * Scheduled purge: hard-delete accounts whose grace window has passed, including all
- * subcollections (profiles, progress, consents), and remove the Auth user. Implements
- * the retention runbook; logs each completion.
+ * subcollections (profiles, progress, creative, consents), owned classrooms, classroom
+ * roster check-ins, and the Firebase Auth user.
  */
 export const hardDeleteExpiredAccounts = onSchedule("every 24 hours", async () => {
   const now = Timestamp.now();
-  const due = await db.collection("accounts").where("purgeAfter", "<=", now).get();
+  const due = await db.collection("accounts").where("purgeAfter", "<=", now).limit(200).get();
   const auth = getAuth();
   for (const doc of due.docs) {
-    await db.recursiveDelete(doc.ref); // removes the account doc and all subcollections
+    const uid = doc.id;
+    const [ownedRooms, rosterEntries] = await Promise.all([
+      db.collection("classrooms").where("ownerUid", "==", uid).get(),
+      db.collectionGroup("roster").where("accountUid", "==", uid).get(),
+    ]);
+    for (const entry of rosterEntries.docs) {
+      await entry.ref.delete();
+    }
+    for (const room of ownedRooms.docs) {
+      await db.recursiveDelete(room.ref);
+    }
+    await db.recursiveDelete(doc.ref);
     try {
-      await auth.deleteUser(doc.id);
+      await auth.deleteUser(uid);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code !== "auth/user-not-found") {
-        console.error(JSON.stringify({ event: "auth_delete_error", uid: doc.id, code }));
+        console.error(JSON.stringify({ event: "auth_delete_error", uid, code }));
       }
     }
-    console.log(JSON.stringify({ event: "account_purged", uid: doc.id, at: now.toDate().toISOString() }));
+    console.log(JSON.stringify({ event: "account_purged", uid, at: now.toDate().toISOString() }));
   }
 });
+
+async function enforceDailyAiQuota(uid: string): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  const quotaRef = db.collection("aiQuotas").doc(`${uid}_${day}`);
+  return db.runTransaction(async (t) => {
+    const snap = await t.get(quotaRef);
+    const used = Number(snap.data()?.count ?? 0);
+    if (used >= ASK_KIBO_DAILY_LIMIT) return false;
+    t.set(quotaRef, { uid, day, count: used + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  });
+}
 
 /**
  * Child-safe Socratic AI endpoint ("Ask Kibo") matching WatotoAiEngine's
  * WATOTO_AI_URL contract: POST { kind, subject, stage, locale, promptContext }
- * -> { headline, body }. Uses OPENAI_API_KEY when configured, with a safe
- * deterministic fallback.
+ * -> { headline, body }. Requires an authenticated Firebase ID token and enforces
+ * a per-account daily quota before calling OpenAI.
  */
-export const askKibo = onRequest({ cors: true }, async (req, res) => {
+export const askKibo = onRequest({ cors: true, maxInstances: 10 }, async (req, res) => {
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
+    return;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  let uid: string;
+  try {
+    const decoded = await getAuth().verifyIdToken(authHeader.slice("Bearer ".length).trim());
+    uid = decoded.uid;
+  } catch {
+    res.status(401).json({ error: "Invalid authentication token" });
     return;
   }
 
@@ -161,11 +224,12 @@ export const askKibo = onRequest({ cors: true }, async (req, res) => {
   const headline = headlines[kind]?.[locale] ?? headlines.simpler[locale];
   const apiKey = process.env.OPENAI_API_KEY;
 
-  if (apiKey) {
+  if (apiKey && (await enforceDailyAiQuota(uid))) {
     try {
       const langName = locale === "sw" ? "Swahili" : locale === "fr" ? "French" : "English";
       const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
+        signal: AbortSignal.timeout(8000),
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
@@ -173,7 +237,7 @@ export const askKibo = onRequest({ cors: true }, async (req, res) => {
         body: JSON.stringify({
           model: process.env.WATOTO_AI_MODEL || "gpt-4o-mini",
           max_tokens: 140,
-          temperature: 0.6,
+          temperature: 0.5,
           messages: [
             {
               role: "system",
@@ -193,8 +257,8 @@ export const askKibo = onRequest({ cors: true }, async (req, res) => {
         const data = (await aiRes.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
         };
-        const text = data.choices?.[0]?.message?.content?.trim();
-        if (text) {
+        const text = data.choices?.[0]?.message?.content?.trim().slice(0, 400);
+        if (text && !/https?:\/\//i.test(text)) {
           res.status(200).json({ headline, body: text });
           return;
         }
@@ -216,10 +280,10 @@ export const askKibo = onRequest({ cors: true }, async (req, res) => {
  * Teacher / Tutor Classroom sync: upsert a class code's focus subject so joined
  * student devices can pull the same playlist across devices.
  */
-export const upsertClassroomFocus = onCall(async (req) => {
+export const upsertClassroomFocus = onCall({ maxInstances: 20 }, async (req) => {
   const uid = requireAuth(req);
   const classCode = String(req.data?.classCode ?? "").trim().toUpperCase();
-  const focusSubject = String(req.data?.focusSubject ?? "").trim();
+  const focusSubject = String(req.data?.focusSubject ?? "").trim().slice(0, 64);
   if (!/^[A-Z0-9]{4,12}$/.test(classCode)) {
     throw new HttpsError("invalid-argument", "Valid 4-12 char classCode is required.");
   }
@@ -233,7 +297,7 @@ export const upsertClassroomFocus = onCall(async (req) => {
       ownerUid: uid,
       updatedAt: FieldValue.serverTimestamp(),
     },
-    { merge: true }
+    { merge: true },
   );
   return { ok: true, classCode, focusSubject };
 });
@@ -241,7 +305,7 @@ export const upsertClassroomFocus = onCall(async (req) => {
 /**
  * Fetch the current focus subject for a classroom code.
  */
-export const fetchClassroomFocus = onCall(async (req) => {
+export const fetchClassroomFocus = onCall({ maxInstances: 20 }, async (req) => {
   requireAuth(req);
   const classCode = String(req.data?.classCode ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{4,12}$/.test(classCode)) {
@@ -263,9 +327,9 @@ export const fetchClassroomFocus = onCall(async (req) => {
  * Sync a child's Savanna Habitat placements and Creative Sandbox gallery items
  * under their authenticated parent account profile.
  */
-export const syncChildCreative = onCall(async (req) => {
+export const syncChildCreative = onCall({ maxInstances: 20 }, async (req) => {
   const uid = requireAuth(req);
-  const profileId = String(req.data?.profileId ?? "").trim();
+  const profileId = String(req.data?.profileId ?? "").trim().slice(0, 64);
   if (!profileId) {
     throw new HttpsError("invalid-argument", "profileId is required.");
   }
@@ -292,12 +356,12 @@ export const syncChildCreative = onCall(async (req) => {
 /**
  * Record a student check-in for a classroom code (nickname + mastery snapshot, no PII).
  */
-export const submitClassroomRosterEntry = onCall(async (req) => {
+export const submitClassroomRosterEntry = onCall({ maxInstances: 20 }, async (req) => {
   const uid = requireAuth(req);
   const classCode = String(req.data?.classCode ?? "").trim().toUpperCase();
-  const studentId = String(req.data?.studentId ?? "").trim();
+  const studentId = String(req.data?.studentId ?? "").trim().slice(0, 64);
   const nickname = String(req.data?.nickname ?? "").trim().slice(0, 30);
-  const completedCount = Number(req.data?.completedCount ?? 0);
+  const completedCount = Math.max(0, Math.floor(Number(req.data?.completedCount ?? 0) || 0));
   if (!/^[A-Z0-9]{4,12}$/.test(classCode) || !studentId || !nickname) {
     throw new HttpsError("invalid-argument", "classCode, studentId, and nickname are required.");
   }
@@ -310,23 +374,27 @@ export const submitClassroomRosterEntry = onCall(async (req) => {
       {
         studentId,
         nickname,
-        completedCount: Number.isFinite(completedCount) ? completedCount : 0,
+        completedCount,
         accountUid: uid,
         updatedAt: FieldValue.serverTimestamp(),
       },
-      { merge: true }
+      { merge: true },
     );
   return { ok: true, classCode, studentId };
 });
 
 /**
- * Fetch up to 60 student roster entries for a classroom code.
+ * Fetch up to 60 student roster entries for a classroom code (classroom teacher only).
  */
-export const fetchClassroomRoster = onCall(async (req) => {
-  requireAuth(req);
+export const fetchClassroomRoster = onCall({ maxInstances: 20 }, async (req) => {
+  const uid = requireAuth(req);
   const classCode = String(req.data?.classCode ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{4,12}$/.test(classCode)) {
     throw new HttpsError("invalid-argument", "Valid 4-12 char classCode is required.");
+  }
+  const roomSnap = await db.collection("classrooms").doc(classCode).get();
+  if (!roomSnap.exists || roomSnap.data()?.ownerUid !== uid) {
+    throw new HttpsError("permission-denied", "Only the classroom owner may read the full roster.");
   }
   const snap = await db
     .collection("classrooms")
@@ -344,13 +412,9 @@ export const fetchClassroomRoster = onCall(async (req) => {
 /**
  * Payments (Gate 7). verifyPurchase and the Apple/Google store-notification handlers are
  * implemented in ./payments and re-exported here so they deploy as Cloud Functions.
- * verifyPurchase validates a store receipt and writes the server-only entitlement fields
- * (plan, entitlementExpiry) that clients are forbidden to set (see ../firestore.rules).
  */
 export {
   verifyPurchase,
   appleNotifications,
   googleNotifications,
-  createCreditCheckoutSession,
-  stripeWebhook,
 } from "./payments";

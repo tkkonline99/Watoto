@@ -22,14 +22,16 @@ class SyncEngine {
 
   int _failStreak = 0;
   DateTime? _nextAttemptAt;
+  bool _inFlight = false;
   String? lastError;
   DateTime? lastSuccessAt;
 
   /// Pending ops waiting to sync (for parent dashboard).
-  int get pendingCount => _store.pendingOps.length;
+  int get pendingCount => _store.pendingOpCount;
 
   /// Returns the number of ops the server acknowledged (any result).
   Future<int> flush() async {
+    if (_inFlight) return 0;
     final ops = _store.pendingOps;
     if (ops.isEmpty) {
       lastError = null;
@@ -45,6 +47,7 @@ class SyncEngine {
         ? ops.sublist(0, maxQueueFlush)
         : ops;
 
+    _inFlight = true;
     try {
       final results = await _api.syncBatch(batch);
       // Every returned op got a definitive answer — none should be re-sent.
@@ -60,6 +63,8 @@ class SyncEngine {
       final seconds = (2 << (_failStreak.clamp(0, 6))).clamp(2, maxBackoff.inSeconds);
       _nextAttemptAt = DateTime.now().add(Duration(seconds: seconds));
       return 0; // offline or server unavailable — queue intact
+    } finally {
+      _inFlight = false;
     }
   }
 

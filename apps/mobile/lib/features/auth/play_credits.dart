@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../firebase_options.dart';
+import 'auth_service.dart';
 import 'entitlements.dart';
 
 final creditPurchaseBridgeProvider = Provider<PurchaseBridge>(
@@ -117,13 +118,27 @@ class PlayCreditsNotifier extends Notifier<PlayCreditsState> {
   Future<bool> buyPack(CreditPack pack) async {
     final store = ref.read(offlineStoreProvider);
     final analytics = ref.read(analyticsProvider);
-    final accountToken = store.deviceId;
+    final auth = ref.read(authServiceProvider);
+    final accountToken = auth.current?.uid ?? store.deviceId;
     final bridge = ref.read(creditPurchaseBridgeProvider);
 
     analytics.log(AnalyticsEvents.purchaseAttempt, {'product': pack.id});
 
     try {
-      await bridge.buy(pack.id, accountToken);
+      final purchase = await bridge.buy(pack.id, accountToken);
+      if (purchase.platform != 'sandbox' && DefaultFirebaseOptions.isConfigured) {
+        final callable = FirebaseFunctions.instance.httpsCallable('verifyPurchase');
+        final res = await callable.call<dynamic>({
+          'platform': purchase.platform,
+          'productId': pack.id,
+          'receipt': purchase.receipt,
+          'accountToken': accountToken,
+        });
+        final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
+        if (data['ok'] != true) return false;
+      } else if (purchase.platform == 'sandbox' && !sandboxIapEnabled) {
+        return false;
+      }
       await store.addPlayCredits(pack.credits);
       state = _snapshot(store);
       analytics.log(AnalyticsEvents.purchaseSuccess, {
@@ -134,46 +149,6 @@ class PlayCreditsNotifier extends Notifier<PlayCreditsState> {
     } catch (_) {
       return false;
     }
-  }
-
-  /// Creates a Stripe Checkout Session for credit/debit card payment via
-  /// Cloud Functions (`createCreditCheckoutSession`) when Firebase is live,
-  /// or uses sandbox mode in debug builds.
-  Future<({bool ok, String? checkoutUrl})> startCardCheckout(CreditPack pack) async {
-    final store = ref.read(offlineStoreProvider);
-    final analytics = ref.read(analyticsProvider);
-    analytics.log(AnalyticsEvents.purchaseAttempt, {
-      'product': pack.id,
-      'method': 'card',
-    });
-
-    if (DefaultFirebaseOptions.isConfigured) {
-      try {
-        final callable = FirebaseFunctions.instance.httpsCallable(
-          'createCreditCheckoutSession',
-        );
-        final res = await callable.call<Map<String, dynamic>>({
-          'productId': pack.id,
-        });
-        final url = res.data['checkoutUrl'] as String?;
-        return (ok: url != null && url.isNotEmpty, checkoutUrl: url);
-      } catch (_) {
-        return (ok: false, checkoutUrl: null);
-      }
-    }
-
-    if (sandboxIapEnabled) {
-      await store.addPlayCredits(pack.credits);
-      state = _snapshot(store);
-      analytics.log(AnalyticsEvents.purchaseSuccess, {
-        'product': pack.id,
-        'credits': pack.credits,
-        'method': 'card_sandbox',
-      });
-      return (ok: true, checkoutUrl: null);
-    }
-
-    return (ok: false, checkoutUrl: null);
   }
 }
 

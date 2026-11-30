@@ -90,6 +90,9 @@ class WatotoApi implements SyncApi {
 
   @override
   Future<Map<String, String>> syncBatch(List<SyncOp> ops) async {
+    if (kReleaseMode && !baseUrl.startsWith('https://')) {
+      throw SyncApiException('HTTPS is required for cloud sync in release builds');
+    }
     Future<http.Response> send(String token) => _client
         .post(
           Uri.parse('$baseUrl/sync/batch'),

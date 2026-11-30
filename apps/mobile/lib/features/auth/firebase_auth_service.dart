@@ -357,10 +357,11 @@ class FirebaseAuthService implements AuthService {
     );
   }
 
-  /// Schedules soft deletion + 30-day purge via the `requestAccountDeletion`
+  /// Schedules soft deletion + 14-day purge via the `requestAccountDeletion`
   /// Cloud Function (`backend/functions/src/index.ts`).
+  @override
   Future<void> requestAccountDeletion() async {
-    _requireReady();
+    if (!isFirebaseInitialized) return;
     await _backend.requestAccountDeletion();
   }
 

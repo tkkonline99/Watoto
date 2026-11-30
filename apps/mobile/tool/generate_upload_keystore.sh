@@ -48,7 +48,7 @@ cat > "$KEY_PROPS_FILE" <<EOF
 storePassword=$ANDROID_KEYSTORE_PASSWORD
 keyPassword=$ANDROID_KEY_PASSWORD
 keyAlias=$KEY_ALIAS
-storeFile=../upload.jks
+storeFile=upload.jks
 EOF
 chmod 600 "$KEYSTORE_FILE" "$KEY_PROPS_FILE"
 

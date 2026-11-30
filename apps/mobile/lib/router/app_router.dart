@@ -107,11 +107,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc == '/login') return '/';
 
       // Everything a child must not reach, whoever is signed in: settings and
-      // consent, purchases, and the account screen — which can change the
-      // password or delete the family outright.
+      // consent, purchases, adding profiles, classroom sharing, and the account
+      // screen — which can change the password or delete the family outright.
       if (loc.startsWith('/parent') ||
           loc == '/paywall' ||
           loc == '/credits' ||
+          loc == '/classroom' ||
+          loc == '/profiles/add' ||
           loc.startsWith('/account')) {
         if (loc == '/parent/unlock') return null;
         // Being logged in is not enough; the grown-up proves it at the gate,
@@ -129,12 +131,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/profiles')) return null;
       if (s.activeChildId == null) return '/profiles';
 
-      // Soft screen-time lock on child learning surfaces.
+      // Soft screen-time lock across all child learning and play surfaces.
       final store = ref.read(offlineStoreProvider);
       final learning = loc == '/' ||
           loc.startsWith('/play') ||
           loc.startsWith('/subject') ||
+          loc.startsWith('/curriculum') ||
           loc.startsWith('/stories') ||
+          loc.startsWith('/sandbox') ||
+          loc.startsWith('/coplay') ||
+          loc.startsWith('/habitat') ||
+          loc.startsWith('/placement') ||
+          loc.startsWith('/certificate') ||
           loc.startsWith('/lesson') ||
           loc.startsWith('/quiz') ||
           loc.startsWith('/shop');

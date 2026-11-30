@@ -120,9 +120,10 @@ for (const it of arr) {
     if (p.visual && p.visual.ref) referenced.add(p.visual.ref.replace(/^img\//, ''));
   }
   for (let i = 0; i < (it.steps || []).length; i++) {
-    referenced.add(stepArtRef(it, i));
     const st = it.steps[i];
-    if (st && st.visual && st.visual.ref) referenced.add(st.visual.ref.replace(/^img\//, ''));
+    if (st && st.visual && st.visual.mode === 'slot' && st.visual.ref) {
+      referenced.add(st.visual.ref.replace(/^img\//, ''));
+    }
   }
 }
 const orphans = [];
@@ -312,21 +313,32 @@ md += '\n## Audio briefs with nothing recorded\n\n';
 if (!missingAudio.length) {
   md += 'None — every declared audio ref resolves to a file.\n';
 } else {
-  md += `${missingAudio.length} refs, and **none of them is loaded by the app**. This section used to say every\n`;
-  md += 'cue below "is silent at runtime", which overstated it in a way worth correcting: silent implies the\n';
-  md += 'player reaches for the file and finds nothing. It never reaches for it. `LibraryItem` does not parse\n';
-  md += '`assets[]` at all — sound effects are eleven hard-coded paths in `core/audio/sound_effects.dart`, and\n';
-  md += 'narration resolves by i18n key through `core/audio/narration.dart`, falling back to on-device TTS.\n\n';
-  md += 'So these are **production briefs**, not a hole in the experience. `validate_content.py` has always\n';
-  md += 'graded them that way — a ref the player *draws* is an error there, a bare `assets[]` declaration is\n';
-  md += 'only a warning, which is why it passes clean today.\n\n';
-  md += 'They are still worth keeping. Roughly fifty of them describe narration and songs, and recording those\n';
-  md += 'is a voice decision the repo has already taken once (the 184 MB VO pack stays out of the build, over\n';
-  md += "Play's base-download ceiling — see `apps/mobile/tool/MEDIA_README.md`). The rest are short cues a\n";
-  md += 'synthesiser could make. Either way the work starts by wiring `assets[]` to something that reads it.\n\n';
+  md += `${missingAudio.length} declared audio cue ref(s) missing from \`apps/mobile/assets/audio/\`:\n\n`;
   md += '```\n' + missingAudio.sort().join('\n') + '\n```\n';
 }
 
-fs.writeFileSync(path.join(ROOT, 'docs/CONTENT_WORKLIST.md'), md);
+const outPath = path.join(ROOT, 'docs/CONTENT_WORKLIST.md');
+if (process.argv.includes('--check')) {
+  const existing = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : '';
+  const hasGaps =
+    totals.quiz > 0 ||
+    totals.story > 0 ||
+    totals.shallow > 0 ||
+    totals.shallowQuiz > 0 ||
+    totals.shallowStory > 0 ||
+    totals.norecap > 0 ||
+    totals.noart > 0 ||
+    totals.bare > 0 ||
+    orphans.length > 0 ||
+    missingAudio.length > 0;
+  console.log('totals:', JSON.stringify(totals), '| orphan images:', orphans.length, '| missing audio:', missingAudio.length);
+  if (hasGaps || existing !== md) {
+    console.error(hasGaps ? 'FAIL: content worklist has open gaps' : 'FAIL: docs/CONTENT_WORKLIST.md is out of date (run node content/worklist.js)');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+fs.writeFileSync(outPath, md);
 console.log('wrote docs/CONTENT_WORKLIST.md');
 console.log('totals:', JSON.stringify(totals), '| orphan images:', orphans.length, '| missing audio:', missingAudio.length);

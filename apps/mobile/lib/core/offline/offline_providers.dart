@@ -118,7 +118,7 @@ class SessionState {
 }
 
 class SessionController extends StateNotifier<SessionState> {
-  SessionController(this._store, this._analytics)
+  SessionController(this._store, this._analytics, [this._auth])
     : super(
         SessionState(
           onboardingComplete: _store.onboardingComplete,
@@ -135,6 +135,7 @@ class SessionController extends StateNotifier<SessionState> {
 
   final OfflineStore _store;
   final AnalyticsService _analytics;
+  final AuthService? _auth;
 
   Future<ChildProfile> completeOnboarding({
     required ConsentRecord consent,
@@ -186,6 +187,17 @@ class SessionController extends StateNotifier<SessionState> {
   /// Zone access of its own — the only caller is already inside it.
   Future<void> createAccount(String email, String password) async {
     await _store.createAccount(email, password);
+    if (isFirebaseInitialized && _auth != null) {
+      try {
+        await _auth.signUpParent(
+          email: email,
+          password: password,
+          consent: _store.consent.coreData,
+        );
+      } catch (_) {
+        // Keep offline session active if network/cloud auth is temporarily unavailable.
+      }
+    }
     state = state._copy(loggedIn: true, authenticated: true);
   }
 
@@ -193,7 +205,14 @@ class SessionController extends StateNotifier<SessionState> {
   /// credential mismatch. Opens the app, **not** the Parent Zone.
   Future<bool> signIn(String email, String password) async {
     final ok = await _store.signIn(email, password);
-    if (ok) state = state._copy(loggedIn: true, authenticated: true);
+    if (ok) {
+      if (isFirebaseInitialized && _auth != null) {
+        try {
+          await _auth.signInParent(email: email, password: password);
+        } catch (_) {}
+      }
+      state = state._copy(loggedIn: true, authenticated: true);
+    }
     return ok;
   }
 
@@ -204,6 +223,11 @@ class SessionController extends StateNotifier<SessionState> {
   /// Ends the run's session completely — account *and* PIN unlock *and* the
   /// login gate. The next screen the family sees is `/login`.
   Future<void> logOut() async {
+    if (isFirebaseInitialized && _auth != null) {
+      try {
+        await _auth.signOut();
+      } catch (_) {}
+    }
     await _store.signOut();
     state = state._copy(
       loggedIn: false,
@@ -212,9 +236,17 @@ class SessionController extends StateNotifier<SessionState> {
     );
   }
 
-  /// Erases the account and every trace of the family from this device, then
-  /// resets the session to first-run.
+  /// Erases the account and every trace of the family from cloud (when Firebase
+  /// is active) and this device, then resets the session to first-run.
   Future<void> deleteAccount() async {
+    if (isFirebaseInitialized && _auth != null) {
+      try {
+        await _auth.requestAccountDeletion();
+        await _auth.signOut();
+      } catch (_) {
+        // Always complete local erasure even if offline.
+      }
+    }
     await _store.deleteAccountAndAllData();
     state = SessionState(
       onboardingComplete: false,
@@ -274,6 +306,7 @@ final sessionProvider = StateNotifierProvider<SessionController, SessionState>(
   (ref) => SessionController(
     ref.watch(offlineStoreProvider),
     ref.watch(analyticsProvider),
+    ref.watch(authServiceProvider),
   ),
 );
 

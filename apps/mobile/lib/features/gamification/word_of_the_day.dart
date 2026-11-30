@@ -244,7 +244,9 @@ class _SavannaWordOfTheDayCardState
       _ => 'WORD OF THE DAY • 3 LANGUAGES',
     };
 
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      label: '$header: ${entry.en}, ${entry.sw}, ${entry.fr}',
       child: Container(
         key: const ValueKey('word-of-the-day-card'),
         padding: const EdgeInsets.all(14),
@@ -514,11 +516,13 @@ class KiboMemoryBoostCard extends StatelessWidget {
     required this.recommendation,
     required this.locale,
     required this.onLaunch,
+    this.localizedTitle,
   });
 
   final MemoryBoostRecommendation recommendation;
   final String locale;
   final VoidCallback onLaunch;
+  final String? localizedTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -527,49 +531,51 @@ class KiboMemoryBoostCard extends StatelessWidget {
       'fr' => 'DÉFI MÉMOIRE DE KIBO • +${recommendation.bonusCoins} PIÈCES',
       _ => 'KIBO’S MEMORY BOOST • +${recommendation.bonusCoins} COINS',
     };
-    final title = recommendation.item.title;
+    final title = localizedTitle ?? recommendation.item.title;
 
-    return ExcludeSemantics(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const ValueKey('kibo-memory-boost-card'),
-          borderRadius: BorderRadius.circular(20),
-          onTap: onLaunch,
-          child: Ink(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFEDF7F6), Color(0xFFD6F0EC)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: WatotoColors.leaf.withValues(alpha: 0.55),
-                width: 1.5,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: WatotoColors.leaf.withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text('🧠', style: TextStyle(fontSize: 24)),
+    return Semantics(
+      button: true,
+      label: '$badge. $title',
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const ValueKey('kibo-memory-boost-card'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: onLaunch,
+            child: Ink(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFEDF7F6), Color(0xFFD6F0EC)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RichText(
-                        text: TextSpan(
-                          text: badge,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: WatotoColors.leaf.withValues(alpha: 0.55),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: WatotoColors.leaf.withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text('🧠', style: TextStyle(fontSize: 24)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          badge,
                           style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
@@ -577,29 +583,27 @@ class KiboMemoryBoostCard extends StatelessWidget {
                             color: WatotoColors.leaf,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 3),
-                      RichText(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        text: TextSpan(
-                          text: title,
+                        const SizedBox(height: 3),
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: WatotoColors.deep,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(
-                  Icons.bolt_rounded,
-                  color: WatotoColors.leaf,
-                  size: 26,
-                ),
-              ],
+                  const Icon(
+                    Icons.bolt_rounded,
+                    color: WatotoColors.leaf,
+                    size: 26,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
