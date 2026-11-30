@@ -93,7 +93,6 @@ flutter:
     - assets/audio/s09/
     - assets/audio/s10/
     - assets/guides/
-    - assets/images/
     # Asset directories are NOT recursive: without a line per stage the
     # illustration pack sits on disk unbundled and every item falls back to an
     # emoji placeholder. test/media_assets_test.dart samples one hero per stage

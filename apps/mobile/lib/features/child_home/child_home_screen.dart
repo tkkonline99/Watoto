@@ -1741,8 +1741,8 @@ class _AccountButton extends ConsumerWidget {
         customBorder: const CircleBorder(),
         onTap: () => context.go('/account'),
         child: Container(
-          width: 46,
-          height: 46,
+          width: 48,
+          height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: Colors.white,
@@ -1910,8 +1910,8 @@ class _LanguageMenu extends ConsumerWidget {
         PopupMenuItem(value: Locale('fr'), child: Text('Français')),
       ],
       child: Container(
-        width: 46,
-        height: 46,
+        width: 48,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: Colors.white,

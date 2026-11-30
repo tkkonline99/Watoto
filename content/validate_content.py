@@ -14,7 +14,8 @@ import json, re, sys
 from collections import Counter
 from pathlib import Path
 
-PATH = next((a for a in sys.argv[1:] if not a.startswith("--")), "watoto_content_library.json")
+BASE_DIR = Path(__file__).resolve().parent
+PATH = next((a for a in sys.argv[1:] if not a.startswith("--")), str(BASE_DIR / "watoto_content_library.json"))
 SHOW_ASSETS = "--assets" in sys.argv
 
 # docs/26 §26.7: `emoji` is the deprecated free-text glyph field. It warns for
@@ -199,8 +200,18 @@ def main():
         if c.get("stage") in (1, 2, 3, 4) and c.get("reading") is True:
             warnings.append(f"{cid}: reading=true below stage 5 (design tip: zero/one-word text for 0-4)")
 
-        # ---- body by type ----
+        # ---- body & tier depth minimums by type ----
         t = c.get("type")
+        tier = c.get("designTier")
+        min_steps = {"parent-led": 4, "encourage-effort": 6, "gamify-gently": 8, "grant-autonomy": 8}.get(tier, 4)
+        min_questions = {"parent-led": 2, "encourage-effort": 3, "gamify-gently": 4, "grant-autonomy": 4}.get(tier, 2)
+        min_pages = {"parent-led": 4, "encourage-effort": 5, "gamify-gently": 6, "grant-autonomy": 6}.get(tier, 4)
+        if t == "lesson" and len(c.get("steps") or []) < min_steps:
+            errors.append(f"{cid}: lesson has {len(c.get('steps') or [])} steps, below {tier} minimum of {min_steps}")
+        elif t == "quiz" and len(c.get("questions") or []) < min_questions:
+            errors.append(f"{cid}: quiz has {len(c.get('questions') or [])} questions, below {tier} minimum of {min_questions}")
+        elif t == "story" and len(c.get("pages") or []) < min_pages:
+            errors.append(f"{cid}: story has {len(c.get('pages') or [])} pages, below {tier} minimum of {min_pages}")
         skills, subject = c.get("skills", []), c.get("subject")
 
         def visual(where, node, is_page=False):

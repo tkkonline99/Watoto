@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 12. Gamification Architecture
 
 Design stance: gamification reinforces *learning behaviors* (effort, consistency, mastery), never raw screen time. No loot boxes, no real-money currency purchase, no pressure mechanics (countdown scarcity, FOMO). Variable rewards are mild and capped.

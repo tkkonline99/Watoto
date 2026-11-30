@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 14. CMS Architecture
 
 The Admin CMS is a **separate Flutter Web build target** (`apps/mobile` with `--dart-define=TARGET=cms`, sharing core widgets/clients) deployed to `cms.watoto.app`, talking to the same NestJS `/admin/*` API. Access: admin / super_admin roles + mandatory MFA (Firebase) + IP allowlist option via WAF.

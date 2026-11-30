@@ -9,19 +9,19 @@ lessons, quizzes, and stories, structured against that plan.
 
 | File | What it is |
 |------|------------|
-| `watoto_content_library.json` | Source of truth. Curriculum taxonomy + **565** playable items + build plan. |
-| `validate_content.py` | Schema + design-rule checker. Put it in CI. |
-| `i18n/en.json`, `fr.json`, `sw.json` | Content string overlays (full coverage target). |
-| `check_i18n.py` | Translation completeness gate (CI fails on missing keys). |
+| `watoto_content_library.json` | Source of truth. Curriculum taxonomy + **684** playable items + build plan. |
+| `validate_content.py` | Schema + tier-depth + strict-visual checker. Runs in CI. |
+| `i18n/en.json`, `fr.json`, `sw.json` | Content string overlays (**12,707** keys; 100% translated in FR and SW). |
+| `check_i18n.py` | Translation completeness gate (CI fails on missing/stale keys). |
 | `README.md` | This file. |
 
-## What's in the library (v0.13.0)
+## What's in the library (v1.0.0)
 
-**565 items: 342 lessons, 166 quizzes, 57 stories** across stages 1–10 (Birth → Grade 4).
+**684 items: 342 lessons, 228 quizzes, 114 stories** across stages 1–10 (Birth → Grade 4).
 
-- Full EN / FR / SW content strings (see `i18n/`).
-- Design tiers from parent-led (0–2) through autonomy (older bands).
-- Target full library remains ~**684** items (6 lessons + 4 quizzes + 2 stories per stage-subject).
+- 100% EN / FR / SW content string parity (`12,659/12,659` translated strings + `48` `english_by_design` phonics/idiom keys = `12,707` keys).
+- Design tiers from `parent-led` (ages 0–2) through `grant-autonomy` (ages 8–10), with every stage meeting its tier depth minimums on lessons, quizzes, and stories.
+- Full library target of **684** items (6 lessons + 4 quizzes + 2 stories per stage-subject) is **100% complete**.
 
 ## Design rules baked into the schema
 

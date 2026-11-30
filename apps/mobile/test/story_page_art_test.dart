@@ -91,10 +91,13 @@ void main() {
         child: const WatotoApp(),
       );
 
-  /// The asset path of every AssetImage currently on screen.
+  /// The asset path of every AssetImage (including ResizeImage-wrapped) currently on screen.
   Set<String> assetsOnScreen(WidgetTester tester) => tester
       .widgetList<Image>(find.byType(Image))
-      .map((i) => i.image)
+      .map((i) {
+        final p = i.image;
+        return p is ResizeImage ? p.imageProvider : p;
+      })
       .whereType<AssetImage>()
       .map((a) => a.assetName)
       .toSet();

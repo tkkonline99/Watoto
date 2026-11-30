@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 3. ER Diagrams
 
 Mermaid `erDiagram` views grouped by domain. Cardinality reads left-to-right (e.g. `||--o{` = one-to-many).

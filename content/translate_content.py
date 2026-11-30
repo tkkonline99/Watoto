@@ -19,9 +19,12 @@ This is the honest path from 10% to 100% for translation.
 
 Set WATOTO_MODEL to your preferred current model (default below).
 """
-import os, sys, json, re, time, urllib.request, urllib.error
+import os, shutil, sys, json, re, time, urllib.request, urllib.error
+from pathlib import Path
 
-I18N = "i18n"
+BASE_DIR = Path(__file__).resolve().parent
+I18N = str(BASE_DIR / "i18n")
+SHIPPED_I18N = BASE_DIR.parent / "apps" / "mobile" / "assets" / "i18n"
 LOCALES = {"fr": "French", "sw": "Swahili (Kiswahili)"}
 BATCH = 40
 MODEL = os.environ.get("WATOTO_MODEL", "claude-sonnet-4-6")

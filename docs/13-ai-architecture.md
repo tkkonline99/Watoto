@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 13. AI Architecture
 
 All AI traffic passes through the backend `ai-gateway` module — clients never hold provider keys. Four features share one safety pipeline, one prompt registry (versioned in git, hot-loadable), and one usage meter.

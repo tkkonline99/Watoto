@@ -184,7 +184,7 @@ def main():
     credits.append("Photographer names are not recorded: the licence does not")
     credits.append("require them and the photo pages are behind a bot check.")
     credits.append("Add them here if you would rather credit by name.")
-    sources_path = os.path.join(OUT_DIR, "SOURCES.txt")
+    sources_path = os.path.join(os.path.dirname(__file__), "production", "images", "PHOTO_SOURCES.txt")
     with open(sources_path, "w", encoding="utf-8") as f:
         f.write("\n".join(credits) + "\n")
 

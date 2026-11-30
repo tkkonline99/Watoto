@@ -224,6 +224,7 @@ extension OfflineStoreData on OfflineStore {
     if (activeChildId == childId) {
       await _account.delete('activeChildId');
     }
+    await enqueueCustomSync('profile_delete', {'profileId': childId});
   }
 
   /// Factory-reset local learning data for all children (keeps PIN/account).

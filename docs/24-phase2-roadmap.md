@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 24. Phase 2 Roadmap (Months 7–14)
 
 Theme: widen the age funnel, light up AI safely, open the school channel, complete trilingual promise.

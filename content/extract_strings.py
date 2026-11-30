@@ -10,10 +10,13 @@ bundle (fr/sw) on top of the structural content file at runtime.
 The English bundle is the SOURCE OF TRUTH for keys. Translators only ever
 fill the same keys in fr.json / sw.json — never touch the content file.
 """
-import json, os, sys
+import json, os, shutil, sys
+from pathlib import Path
 
-CONTENT = "watoto_content_library.json"
-OUTDIR = "i18n"
+BASE_DIR = Path(__file__).resolve().parent
+CONTENT = str(BASE_DIR / "watoto_content_library.json")
+OUTDIR = str(BASE_DIR / "i18n")
+SHIPPED_I18N = BASE_DIR.parent / "apps" / "mobile" / "assets" / "i18n"
 
 # fields that are shown to a child or parent and therefore need translation
 def extract(item):
@@ -59,10 +62,9 @@ def main():
     os.makedirs(OUTDIR, exist_ok=True)
     with open(f"{OUTDIR}/en.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump(catalog, f, indent=2, ensure_ascii=False)
-        # json.dump writes no trailing newline; every other writer in this
-        # folder does. Without it the file flipped back and forth depending on
-        # which tool touched it last, and showed as modified after every run.
         f.write("\n")
+    if SHIPPED_I18N.exists():
+        shutil.copyfile(f"{OUTDIR}/en.json", SHIPPED_I18N / "en.json")
     print(f"wrote {OUTDIR}/en.json — {len(catalog)} strings from {len(lib['content'])} items")
     if "--print" in sys.argv:
         for k in list(catalog)[:8]:

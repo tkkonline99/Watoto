@@ -17,9 +17,12 @@ bundle is touched.
     python build_locale.py            # merge the seeds into fr.json / sw.json
     python build_locale.py --check    # report what would change, write nothing
 """
-import json, os, sys
+import json, os, shutil, sys
+from pathlib import Path
 
-OUTDIR = "i18n"
+BASE_DIR = Path(__file__).resolve().parent
+OUTDIR = str(BASE_DIR / "i18n")
+SHIPPED_I18N = BASE_DIR.parent / "apps" / "mobile" / "assets" / "i18n"
 
 # ---------------------------------------------------------------- FRENCH ----
 fr = {
@@ -223,5 +226,8 @@ for code, seeds in (("fr", fr), ("sw", sw)):
     bundle.update(seeds)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(dict(sorted(bundle.items())), f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    if SHIPPED_I18N.exists():
+        shutil.copyfile(path, SHIPPED_I18N / f"{code}.json")
     print(f"{path}: merged {len(seeds)} seeds, {before} -> {len(bundle)} "
           f"strings, {len(changed)} changed")

@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 10. Wireframes (low-fi, annotated)
 
 Conventions: `[ ]` tappable, `( )` toggle/state, `~~` illustration/animation area, 🔊 = auto-narrated element.

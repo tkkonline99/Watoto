@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 25. Production Launch Plan
 
 ## 25.1 Launch Gates (all must be green — single go/no-go meeting, T-7)

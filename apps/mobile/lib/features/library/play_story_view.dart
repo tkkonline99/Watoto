@@ -43,6 +43,8 @@ class StoryView extends ConsumerStatefulWidget {
 class StoryViewState extends ConsumerState<StoryView> {
   int _page = 0;
   bool _done = false;
+  bool _earnedXpOnFinish = true;
+  final Stopwatch _watch = Stopwatch()..start();
 
   /// Whether the child has answered *this* page's invitation to press.
   /// Cleared on every page turn: the next page asks again.
@@ -142,10 +144,21 @@ class StoryViewState extends ConsumerState<StoryView> {
   }
 
   void _finish() {
-    setState(() => _done = true);
+    final childId = ref.read(sessionProvider).activeChildId;
+    final store = ref.read(offlineStoreProvider);
+    final alreadyRead =
+        childId != null && store.hasReadStory(childId, widget.item.id);
+    _watch.stop();
+    setState(() {
+      _earnedXpOnFinish = !alreadyRead;
+      _done = true;
+    });
     ref.read(soundEffectsProvider).celebrate();
     unawaited(
-      ref.read(learningServiceProvider).completeLibraryStory(widget.item),
+      ref.read(learningServiceProvider).completeLibraryStory(
+            widget.item,
+            durationS: _watch.elapsed.inSeconds.clamp(5, 3600),
+          ),
     );
   }
 
@@ -157,7 +170,7 @@ class StoryViewState extends ConsumerState<StoryView> {
       return Celebration(
         emoji: '📖✨',
         title: l10n.theEnd,
-        xp: widget.item.xp,
+        xp: _earnedXpOnFinish ? widget.item.xp : 0,
         nextId: nextInSubject(ref, widget.item)?.id,
       );
     }

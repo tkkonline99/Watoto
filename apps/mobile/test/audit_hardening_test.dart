@@ -1,13 +1,25 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:watoto_mobile/core/audio/sound_effects.dart';
-import 'package:watoto_mobile/core/offline/offline_store.dart';
+import 'package:watoto_mobile/core/offline/offline_providers.dart';
 import 'package:watoto_mobile/core/offline/store_error.dart';
 import 'package:watoto_mobile/core/offline/sync_op.dart';
+import 'package:watoto_mobile/core/widgets/mascot_widget.dart';
 import 'package:watoto_mobile/data/cloud/cloud_sync.dart';
+import 'package:watoto_mobile/domain/models/consent.dart';
+import 'package:watoto_mobile/domain/rules/review.dart';
+import 'package:watoto_mobile/features/ai/ask_kibo_sheet.dart';
 import 'package:watoto_mobile/features/auth/iap_bridge.dart';
+import 'package:watoto_mobile/features/gamification/word_of_the_day.dart';
+import 'package:watoto_mobile/features/library/library_models.dart';
+import 'package:watoto_mobile/features/library/library_repository.dart';
+import 'package:watoto_mobile/features/onboarding/placement_warmup_screen.dart';
+import 'package:watoto_mobile/features/onboarding/savanna_background.dart';
+import 'package:watoto_mobile/l10n/gen/app_localizations.dart';
 
 class _RecordingExtendedWriter implements FirestoreExtendedSyncWriter {
   final List<String> ops = [];
@@ -58,6 +70,14 @@ class _RecordingExtendedWriter implements FirestoreExtendedSyncWriter {
   }) async {
     ops.add('roster:$classCode/$studentId');
   }
+
+  @override
+  Future<void> deleteProfile({
+    required String uid,
+    required String profileId,
+  }) async {
+    ops.add('deleteProfile:$uid/$profileId');
+  }
 }
 
 void main() {
@@ -66,6 +86,8 @@ void main() {
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('watoto_audit_hardening_');
     Hive.init(tempDir.path);
+    debugDisableMascotAnimation = true;
+    debugDisableSavannaAmbient = true;
   });
 
   tearDownAll(() async {
@@ -156,7 +178,7 @@ void main() {
     );
   });
 
-  test('FirestoreSyncApi applies classroom, creative, and roster custom ops', () async {
+  test('FirestoreSyncApi applies classroom, creative, roster, and profile_delete ops', () async {
     final writer = _RecordingExtendedWriter();
     final api = FirestoreSyncApi(
       uidProvider: () => 'uid-teacher-1',
@@ -187,17 +209,181 @@ void main() {
         },
         clientUpdatedAt: now,
       ),
+      SyncOp(
+        clientOpId: 'op-4',
+        opType: 'profile_delete',
+        payload: const {'profileId': 'child-removed'},
+        clientUpdatedAt: now,
+      ),
     ]);
 
     expect(results, {
       'op-1': 'applied',
       'op-2': 'applied',
       'op-3': 'applied',
+      'op-4': 'applied',
     });
     expect(writer.ops, [
       'classroom:KIBO01:Math',
       'creative:uid-teacher-1/child-1',
       'roster:KIBO01/s1',
+      'deleteProfile:uid-teacher-1/child-removed',
     ]);
+  });
+
+  test('completeLibraryStory records screen time and prevents coin/XP farming on re-reads', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    final child = await store.completeOnboarding(
+      consent: const ConsentRecord(
+        coreData: true,
+        aiFeatures: false,
+        voiceRecording: false,
+        recordedAt: null,
+      ),
+      pin: '1234',
+      nickname: 'Amani',
+      avatarKey: 'lion',
+      birthYear: 2020,
+    );
+
+    const story = LibraryItem(
+      id: 's02.animals.story.01',
+      stage: 2,
+      ages: '1-2',
+      subject: 'Animals',
+      type: LibraryType.story,
+      title: 'Little Giraffe',
+      objective: '',
+      designTier: 'parent-led',
+      reading: false,
+      interaction: 'tap',
+      pages: [LibPage(narration: 'Hello giraffe!')],
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        offlineStoreProvider.overrideWithValue(store),
+        libraryProvider.overrideWith((_) async => LibraryRepository(const [story])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final svc = container.read(learningServiceProvider);
+    await svc.completeLibraryStory(story, durationS: 45);
+    final coinsAfterFirst = store.coinsFor(child.id);
+    expect(store.xpFor(child.id), story.xp);
+    expect(coinsAfterFirst, greaterThan(0));
+    expect(store.screenTimeUsedSeconds(), 45);
+
+    // Re-reading grants 0 extra XP and 0 extra story coins while still logging screen time.
+    await svc.completeLibraryStory(story, durationS: 30);
+    expect(store.xpFor(child.id), story.xp);
+    expect(store.coinsFor(child.id), coinsAfterFirst);
+    expect(store.screenTimeUsedSeconds(), 75);
+  });
+
+  testWidgets('PlacementWarmupScreen localizes questions in Swahili and French', (tester) async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    await store.setLocaleCode('sw');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [offlineStoreProvider.overrideWithValue(store)],
+        child: const MaterialApp(
+          locale: Locale('sw'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlacementWarmupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unaona nyota ngapi?'), findsOneWidget);
+    expect(find.textContaining('Majaribio ya Haraka'), findsOneWidget);
+  });
+
+  testWidgets('interactive child controls meet Flutter labeled & 48dp tap target guidelines', (tester) async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+
+    const sampleItem = LibraryItem(
+      id: 's02.math.quiz.01',
+      stage: 2,
+      ages: '2-3',
+      subject: 'Numeracy',
+      type: LibraryType.quiz,
+      title: 'Count Lions',
+      objective: '',
+      designTier: 'parent-led',
+      reading: false,
+      interaction: 'tap',
+    );
+    final rec = MemoryBoostRecommendation(
+      item: sampleItem,
+      record: ReviewRecord(
+        itemId: sampleItem.id,
+        type: 'quiz',
+        subject: 'Numeracy',
+        stage: 2,
+        lastScore: 60,
+        retries: 2,
+        reps: 1,
+        lastAt: DateTime(2026, 11, 27),
+      ),
+      bonusCoins: 5,
+    );
+
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            offlineStoreProvider.overrideWithValue(store),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        SavannaLockButton(
+                          tooltip: 'Parent Zone',
+                          onTap: () {},
+                        ),
+                        const SizedBox(width: 16),
+                        const AskKiboButton(
+                          subject: 'Numeracy',
+                          stage: 2,
+                          promptContext: 'Count 3 lions',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    KiboMemoryBoostCard(
+                      recommendation: rec,
+                      locale: 'sw',
+                      localizedTitle: 'Hesabu Simba',
+                      onLaunch: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    } finally {
+      handle.dispose();
+    }
   });
 }

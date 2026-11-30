@@ -363,40 +363,8 @@ Widget artOrEmoji(LibraryItem item, String emoji) =>
 /// same picture twice — one dead, one alive.
 Widget? artOnly(LibraryItem item) => itemArt(item);
 
-/// The picture above a stage: this step's own illustration if one has been
-/// drawn, otherwise the item's, otherwise nothing.
-///
-/// Per-step art is what actually depicts the sentence — the starter pack is
-/// item-level and stops at stage 3, so a stage-9 reading step has no picture of
-/// what it is describing. `image_manifest.csv` holds an `art_brief` for every
-/// step; rendering one to the path [stepArtAsset] names makes it appear here.
-/// [visual] is the step's declared visual (docs/26). A declared slot names the
-/// art outright, which is how a step points at a file the naming convention
-/// would never have found; without one this falls back to the convention.
-Widget stepArt(LibraryItem item, int stepIndex, {Visual? visual}) {
-  final fallback = itemArt(item) ?? const SizedBox.shrink();
-  final path = visual is SlotVisual
-      ? visual.assetPath
-      : stepArtAsset(item, stepIndex);
-  return ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: Image.asset(
-      path,
-      width: 180,
-      height: 180,
-      fit: BoxFit.cover,
-      // Nothing is drawn for most steps yet, so a miss is the normal path.
-      errorBuilder: (_, _, _) => fallback,
-    ),
-  );
-}
-
 /// The picture above a story page: the page's own illustration, then the
 /// item's, then the emoji.
-///
-/// Story pages are the one surface where per-page art already exists for the
-/// whole library, so unlike [stepArt] a miss here is the exception, not the
-/// normal path.
 Widget storyPageArt(LibraryItem item, LibPage page, String emoji) {
   // The page's declared visual is authoritative; `illustration` is the same
   // ref for every page authored so far, so this is a no-op today and the seam
@@ -411,6 +379,7 @@ Widget storyPageArt(LibraryItem item, LibPage page, String emoji) {
       path,
       width: 180,
       height: 180,
+      cacheWidth: 360,
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => fallback,
     ),

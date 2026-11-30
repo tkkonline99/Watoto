@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 21. App Store (iOS) Deployment Checklist
 
 ## Kids Category & Guideline 1.3 / 5.1.4 (the hard gates)

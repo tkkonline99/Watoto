@@ -56,16 +56,16 @@ Voices: `en-US-AriaNeural`, `fr-FR-DeniseNeural`, `sw-KE-ZuriNeural`. Resume-saf
 
 | Asset | Count | Notes |
 |-------|------:|-------|
-| Illustrations | **543** | All stages s01–s10 (`generate_art_batch.py --all`) |
-| VO clips | **7,983** | 2,661 × en/fr/sw, 0 missing vs `audio_manifest.csv` |
-| Free-tier VO (stages 1–5) | 3,765 | Always unlocked offline |
-| SFX | 3 WAV | tap / correct / celebrate |
+| Illustrations | **2,350** | All 2,140 slot visuals + story/option PNGs across s01–s10 (8-bit quantized PNG, ~20.7 MiB, 0 orphans) |
+| VO manifest rows | **26,352** | 8,784 spoken keys × en/fr/sw across all 684 items (`content/build_audio_manifest.py`) |
+| Stage audio cues | **87** | 22 synthesized non-verbal cues + 65 spoken English cues (`assets/audio/s01`–`s10`) |
+| UI SFX | **9 WAV** | `tap`, `correct`, `celebrate`, `levelup`, `coin`, `streak`, `star`, `retry`, `page` |
 
-Approx disk: ~3 MB art + ~170 MB VO (neural Edge TTS).
+Approx disk: ~20.7 MiB bundled art + ~3.3 MiB bundled audio cues/SFX (downloadable neural VO packs hosted via GitHub Release `voice-pack-v1`).
 
 ## After export
 
-`pubspec.yaml` lists each image stage folder and each VO language folder (Flutter only packs files **directly** under a listed directory). Re-run `flutter pub get` if the asset graph looks stale.
+`pubspec.yaml` lists each image stage folder (`assets/images/img/s01/`–`s10/`) and stage audio cue folder (`assets/audio/s01/`–`s10/`). Full VO language folders (`assets/audio/{en,fr,sw}/`) remain excluded from the base store download and are installed on-demand via `VoicePackService`.
 
 ```text
 assets/images/img/s01/ … s10/

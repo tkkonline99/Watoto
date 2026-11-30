@@ -1037,16 +1037,29 @@ class ParentDashboardScreen extends ConsumerWidget {
               onChanged: (_) => ref.read(narrationProvider.notifier).toggle(),
             ),
             StatefulBuilder(
-              builder: (context, setLocal) => SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: store.getCustomSetting('story_ambient_v1') != '0',
-                title: const Text('Story Ambient Chime'),
-                subtitle: const Text('Play a gentle warm chime when opening a story.'),
-                onChanged: (v) async {
-                  await store.setCustomSetting('story_ambient_v1', v ? '1' : '0');
-                  setLocal(() {});
-                },
-              ),
+              builder: (context, setLocal) {
+                final lang = ref.watch(localeProvider).languageCode;
+                final chimeTitle = switch (lang) {
+                  'sw' => 'Kengele Tulivu ya Hadithi',
+                  'fr' => 'Carillon Doux des Histoires',
+                  _ => 'Story Ambient Chime',
+                };
+                final chimeBody = switch (lang) {
+                  'sw' => 'Cheza sauti laini wakati wa kufungua kitabu cha hadithi.',
+                  'fr' => 'Joue un doux carillon à l’ouverture d’une histoire.',
+                  _ => 'Play a gentle warm chime when opening a story.',
+                };
+                return SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: store.getCustomSetting('story_ambient_v1') != '0',
+                  title: Text(chimeTitle),
+                  subtitle: Text(chimeBody),
+                  onChanged: (v) async {
+                    await store.setCustomSetting('story_ambient_v1', v ? '1' : '0');
+                    setLocal(() {});
+                  },
+                );
+              },
             ),
             const _NarrationAvailabilityNotice(),
             const _VoicePackCard(),
@@ -1054,11 +1067,16 @@ class ParentDashboardScreen extends ConsumerWidget {
             const _MicroSkillDiagnosticsCard(),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              value: ref.watch(dyslexiaFriendlyProvider),
+              value: ref.watch(dyslexiaFriendlyProvider) ||
+                  ref.watch(accessibilitySettingsProvider).dyslexiaFont,
               title: Text(l10n.readingEase),
               subtitle: Text(l10n.readingEaseBody),
-              onChanged: (v) =>
-                  ref.read(dyslexiaFriendlyProvider.notifier).set(v),
+              onChanged: (v) {
+                ref.read(dyslexiaFriendlyProvider.notifier).set(v);
+                ref
+                    .read(accessibilitySettingsProvider.notifier)
+                    .toggleDyslexiaFont(v);
+              },
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1070,11 +1088,16 @@ class ParentDashboardScreen extends ConsumerWidget {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              value: ref.watch(reducedMotionProvider),
+              value: ref.watch(reducedMotionProvider) ||
+                  ref.watch(accessibilitySettingsProvider).calmMode,
               title: Text(l10n.reducedMotion),
               subtitle: Text(l10n.reducedMotionBody),
-              onChanged: (v) =>
-                  ref.read(reducedMotionProvider.notifier).set(v),
+              onChanged: (v) {
+                ref.read(reducedMotionProvider.notifier).set(v);
+                ref
+                    .read(accessibilitySettingsProvider.notifier)
+                    .toggleCalmMode(v);
+              },
             ),
             const Divider(height: 32),
             const _FamilyChallengeCard(),
@@ -1230,106 +1253,98 @@ class _AiParentCoachCard extends ConsumerWidget {
       _ => '3-Minute Screen-Free Family Games:',
     };
 
-    return ExcludeSemantics(
-      child: Card(
-        key: const ValueKey('ai-parent-coach-card'),
-        color: const Color(0xFFFFFBF2),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        text: heading,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: WatotoColors.deep,
-                        ),
-                      ),
+    return Card(
+      key: const ValueKey('ai-parent-coach-card'),
+      color: const Color(0xFFFFFBF2),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    heading,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: WatotoColors.deep,
                     ),
                   ),
-                  Switch(
+                ),
+                Semantics(
+                  label: heading,
+                  toggled: consent.aiFeatures,
+                  child: Switch(
                     key: const ValueKey('ai-coach-consent-toggle'),
                     value: consent.aiFeatures,
                     onChanged: (v) => ref
                         .read(sessionProvider.notifier)
                         .saveConsent(consent.copyWith(aiFeatures: v)),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              RichText(
-                text: TextSpan(
-                  text: briefing.strengthSummary,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: WatotoColors.deep,
-                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              briefing.strengthSummary,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: WatotoColors.deep,
               ),
-              const SizedBox(height: 6),
-              RichText(
-                text: TextSpan(
-                  text: briefing.focusSummary,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: WatotoColors.deep,
-                  ),
-                ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              briefing.focusSummary,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: WatotoColors.deep,
               ),
-              const SizedBox(height: 10),
-              RichText(
-                text: TextSpan(
-                  text: subheading,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: WatotoColors.mango,
-                  ),
-                ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              subheading,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.mango,
               ),
-              const SizedBox(height: 6),
-              for (int i = 0; i < briefing.offlineActivities.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: InkWell(
-                    key: ValueKey('ai-coach-activity-$i'),
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () async {
-                      final text = briefing.offlineActivities[i];
-                      await Clipboard.setData(ClipboardData(text: text));
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(text)),
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 4,
-                        horizontal: 6,
-                      ),
-                      child: RichText(
-                        text: TextSpan(
-                          text: briefing.offlineActivities[i],
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: WatotoColors.deep,
-                          ),
-                        ),
+            ),
+            const SizedBox(height: 6),
+            for (int i = 0; i < briefing.offlineActivities.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InkWell(
+                  key: ValueKey('ai-coach-activity-$i'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () async {
+                    final text = briefing.offlineActivities[i];
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(text)),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 6,
+                    ),
+                    child: Text(
+                      briefing.offlineActivities[i],
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: WatotoColors.deep,
                       ),
                     ),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -1410,80 +1425,72 @@ class _VoicePackCardState extends ConsumerState<_VoicePackCard> {
       _ => 'Download studio neural voices over Wi-Fi for offline narration.',
     };
 
-    return ExcludeSemantics(
-      child: Card(
-        key: const ValueKey('voice-pack-card'),
-        margin: const EdgeInsets.only(top: 6, bottom: 6),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              RichText(
-                text: TextSpan(
-                  text: title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: WatotoColors.deep,
+    return Card(
+      key: const ValueKey('voice-pack-card'),
+      margin: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: WatotoColors.deep,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in voicePackCatalog)
+                  Builder(
+                    builder: (context) {
+                      final installed = svc.isInstalled(entry.langCode);
+                      final busy = _busyLang == entry.langCode;
+                      final label = installed
+                          ? '${entry.langCode.toUpperCase()} ✓ (${svc.installedClipCount(entry.langCode)})'
+                          : '${entry.langCode.toUpperCase()} · ${entry.voiceName}';
+                      return ActionChip(
+                        key: ValueKey('voice-pack-chip-${entry.langCode}'),
+                        avatar: Icon(
+                          busy
+                              ? Icons.hourglass_top
+                              : (installed
+                                    ? Icons.check_circle
+                                    : Icons.cloud_download_outlined),
+                          size: 16,
+                          color: installed
+                              ? WatotoColors.leaf
+                              : WatotoColors.sky,
+                        ),
+                        label: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: WatotoColors.deep,
+                          ),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () => installed
+                                  ? _remove(entry.langCode)
+                                  : _download(entry.langCode),
+                      );
+                    },
                   ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              RichText(
-                text: TextSpan(
-                  text: subtitle,
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final entry in voicePackCatalog)
-                    Builder(
-                      builder: (context) {
-                        final installed = svc.isInstalled(entry.langCode);
-                        final busy = _busyLang == entry.langCode;
-                        final label = installed
-                            ? '${entry.langCode.toUpperCase()} ✓ (${svc.installedClipCount(entry.langCode)})'
-                            : '${entry.langCode.toUpperCase()} · ${entry.voiceName}';
-                        return ActionChip(
-                          key: ValueKey('voice-pack-chip-${entry.langCode}'),
-                          avatar: Icon(
-                            busy
-                                ? Icons.hourglass_top
-                                : (installed
-                                      ? Icons.check_circle
-                                      : Icons.cloud_download_outlined),
-                            size: 16,
-                            color: installed
-                                ? WatotoColors.leaf
-                                : WatotoColors.sky,
-                          ),
-                          label: RichText(
-                            text: TextSpan(
-                              text: label,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: WatotoColors.deep,
-                              ),
-                            ),
-                          ),
-                          onPressed: busy
-                              ? null
-                              : () => installed
-                                    ? _remove(entry.langCode)
-                                    : _download(entry.langCode),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -1495,15 +1502,56 @@ class _LearningComfortCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(accessibilitySettingsProvider);
     final notifier = ref.read(accessibilitySettingsProvider.notifier);
+    final calmActive = settings.calmMode || ref.watch(reducedMotionProvider);
+    final dyslexiaActive =
+        settings.dyslexiaFont || ref.watch(dyslexiaFriendlyProvider);
+    final lang = ref.watch(localeProvider).languageCode;
+
+    final heading = switch (lang) {
+      'sw' => 'Faraja ya Kujifunza na Ufikivu',
+      'fr' => 'Confort d’Apprentissage et Accessibilité',
+      _ => 'Learning Comfort & Accessibility',
+    };
+    final calmTitle = switch (lang) {
+      'sw' => 'Hali ya Utulivu',
+      'fr' => 'Mode Calme',
+      _ => 'Calm / Low-Stimulation Mode',
+    };
+    final calmBody = switch (lang) {
+      'sw' => 'Hupunguza michezo ya kasi na mapambo yanayoruka',
+      'fr' => 'Réduit les confettis et les animations rapides',
+      _ => 'Reduces confetti and fast animations',
+    };
+    final dysTitle = switch (lang) {
+      'sw' => 'Nafasi Rahisi ya Kusoma',
+      'fr' => 'Espacement Confort Lecture',
+      _ => 'Dyslexia-Friendly Spacing',
+    };
+    final dysBody = switch (lang) {
+      'sw' => 'Huongeza nafasi kati ya herufi ili kusoma kwa urahisi',
+      'fr' => 'Augmente l’espacement des lettres pour faciliter la lecture',
+      _ => 'Increases letter spacing for reading',
+    };
+    final slowTitle = switch (lang) {
+      'sw' => 'Usimulizi wa Polepole (0.8x)',
+      'fr' => 'Narration Plus Lente (0,8x)',
+      _ => 'Slower Narration (0.8x)',
+    };
+    final slowBody = switch (lang) {
+      'sw' => 'Kasi rahisi kwa wanaoanza kusoma',
+      'fr' => 'Rythme plus doux pour les jeunes lecteurs',
+      _ => 'Easier pace for early readers',
+    };
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Learning Comfort & Accessibility',
-              style: TextStyle(
+            Text(
+              heading,
+              style: const TextStyle(
                 fontFamily: 'Baloo2',
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
@@ -1512,22 +1560,28 @@ class _LearningComfortCard extends ConsumerWidget {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Calm / Low-Stimulation Mode'),
-              subtitle: const Text('Reduces confetti and fast animations'),
-              value: settings.calmMode,
-              onChanged: notifier.toggleCalmMode,
+              title: Text(calmTitle),
+              subtitle: Text(calmBody),
+              value: calmActive,
+              onChanged: (v) {
+                notifier.toggleCalmMode(v);
+                ref.read(reducedMotionProvider.notifier).set(v);
+              },
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Dyslexia-Friendly Spacing'),
-              subtitle: const Text('Increases letter spacing for reading'),
-              value: settings.dyslexiaFont,
-              onChanged: notifier.toggleDyslexiaFont,
+              title: Text(dysTitle),
+              subtitle: Text(dysBody),
+              value: dyslexiaActive,
+              onChanged: (v) {
+                notifier.toggleDyslexiaFont(v);
+                ref.read(dyslexiaFriendlyProvider.notifier).set(v);
+              },
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Slower Narration (0.8x)'),
-              subtitle: const Text('Easier pace for early readers'),
+              title: Text(slowTitle),
+              subtitle: Text(slowBody),
               value: settings.slowNarration,
               onChanged: notifier.toggleSlowNarration,
             ),
@@ -1593,29 +1647,29 @@ class _WeeklyCard extends StatelessWidget {
   }
 }
 
-class _OfflineCurriculumPackCard extends ConsumerStatefulWidget {
+class _OfflineCurriculumPackCard extends ConsumerWidget {
   const _OfflineCurriculumPackCard();
 
   @override
-  ConsumerState<_OfflineCurriculumPackCard> createState() =>
-      _OfflineCurriculumPackCardState();
-}
-
-class _OfflineCurriculumPackCardState
-    extends ConsumerState<_OfflineCurriculumPackCard> {
-  static const _langs = <(String code, String label, int mb)>[
-    ('en', 'English Stories & Phonics', 12),
-    ('sw', 'Kiswahili Stories & Phonics', 11),
-    ('fr', 'Français Stories & Phonics', 11),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final store = ref.watch(offlineStoreProvider);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(localeProvider).languageCode;
     final libCount = ref.watch(libraryProvider).maybeWhen(
           data: (repo) => repo.all.length,
-          orElse: () => 0,
+          orElse: () => 684,
         );
+    final title = switch (lang) {
+      'sw' => '📦 Maktaba Nje ya Mtandao ($libCount shughuli ziko tayari)',
+      'fr' => '📦 Bibliothèque Hors Ligne ($libCount activités prêtes)',
+      _ => '📦 Offline Curriculum Ready ($libCount activities bundled)',
+    };
+    final body = switch (lang) {
+      'sw' =>
+        'Masomo yote, maswali, na hadithi za EN / SW / FR zimehifadhiwa kwenye kifaa hiki kwa safari bila mtandao.',
+      'fr' =>
+        'Toutes les leçons, quiz et histoires EN / SW / FR sont inclus sur cet appareil et fonctionnent sans connexion.',
+      _ =>
+        'All EN / SW / FR lessons, quizzes, and storybooks are stored on this device for flights and offline play.',
+    };
 
     return Card(
       key: const ValueKey('offline-pack-card'),
@@ -1626,7 +1680,7 @@ class _OfflineCurriculumPackCardState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '📦 Offline Story & Lesson Packs ($libCount items cached)',
+              title,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 14,
@@ -1634,28 +1688,9 @@ class _OfflineCurriculumPackCardState
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Keep language packs pinned locally for flights and low-connectivity trips.',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (code, label, mb) in _langs)
-                  FilterChip(
-                    selected: store.getCustomSetting('offline_pack_${code}_v1') == '1',
-                    label: Text('$label · ${mb}MB'),
-                    onSelected: (next) async {
-                      await store.setCustomSetting(
-                        'offline_pack_${code}_v1',
-                        next ? '1' : '0',
-                      );
-                      if (mounted) setState(() {});
-                    },
-                  ),
-              ],
+            Text(
+              body,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ],
         ),
@@ -1670,9 +1705,21 @@ class _MicroSkillDiagnosticsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(offlineStoreProvider);
+    final lang = ref.watch(localeProvider).languageCode;
     final child = ref.watch(activeChildProvider) ??
         (store.children.isNotEmpty ? store.children.first : null);
     if (child == null) return const SizedBox.shrink();
+
+    final heading = switch (lang) {
+      'sw' => '🎯 Uchambuzi wa Stadi Ndogo · ${child.nickname}',
+      'fr' => '🎯 Diagnostic des Micro-Compétences · ${child.nickname}',
+      _ => '🎯 Micro-Skill Diagnostics · ${child.nickname}',
+    };
+    final focusTag = switch (lang) {
+      'sw' => 'Zingatia',
+      'fr' => 'À renforcer',
+      _ => 'Focus',
+    };
 
     return ref.watch(libraryProvider).maybeWhen(
           data: (repo) {
@@ -1690,7 +1737,7 @@ class _MicroSkillDiagnosticsCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '🎯 Micro-Skill Diagnostics · ${child.nickname}',
+                      heading,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
@@ -1709,7 +1756,7 @@ class _MicroSkillDiagnosticsCard extends ConsumerWidget {
                                 : WatotoColors.leaf.withValues(alpha: 0.14),
                             label: Text(
                               s.needsFocus
-                                  ? '${s.label}: ${s.accuracyPct}% (Focus)'
+                                  ? '${s.label}: ${s.accuracyPct}% ($focusTag)'
                                   : '${s.label}: ${s.accuracyPct}%',
                               style: const TextStyle(
                                 fontSize: 12,

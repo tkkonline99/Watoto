@@ -12,7 +12,8 @@ NOT exist in English (a sign of stale/typo'd keys), which exits 1.
 import json, sys
 from pathlib import Path
 
-I18N = "i18n"
+BASE_DIR = Path(__file__).resolve().parent
+I18N = str(BASE_DIR / "i18n")
 LOCALES = ["fr", "sw"]
 
 # What the app actually bundles. These once ran 340 keys ahead of the source

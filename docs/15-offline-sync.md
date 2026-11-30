@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 15. Offline Synchronization Design
 
 Principle: **the local store is the app's database; the server is the sync peer.** Reads never block on network. Writes commit locally first, always.

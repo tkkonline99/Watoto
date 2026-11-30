@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 5. Flutter Project Structure
 
 Feature-first Clean-ish architecture: each feature owns `data / domain / presentation`; shared infrastructure lives in `core/`. Riverpod for state, GoRouter for navigation, drift (SQLite) for relational offline data, Hive for key-value caches.

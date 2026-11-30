@@ -581,23 +581,30 @@ class LearningService {
     );
   }
 
-  Future<void> completeLibraryStory(LibraryItem item) async {
+  Future<void> completeLibraryStory(
+    LibraryItem item, {
+    int? durationS,
+  }) async {
     final childId = _ref.read(sessionProvider).activeChildId;
     if (childId == null) return;
     final store = _ref.read(offlineStoreProvider);
+    final alreadyRead = store.hasReadStory(childId, item.id);
     final firstInSubject = await _firstTimeInSubject(store, childId, item);
     await store.recordStoryRead(
       childId: childId,
       storyId: item.id,
       xpEarned: item.xp,
     );
-    var coins = await store.grantCoins(childId, coinsStory);
+    final grantedXp = alreadyRead ? 0 : item.xp;
+    var coins = alreadyRead ? 0 : await store.grantCoins(childId, coinsStory);
     await store.setLastPlayed(
       childId: childId,
       itemId: item.id,
       stage: item.stage,
       subject: item.subject,
     );
+    final spentS = durationS ?? (item.pages.length * 15).clamp(20, 300);
+    await store.addScreenTimeSeconds(spentS);
     coins += await _maybeDailyChallengeBonus(store, childId, item.id);
     _analytics.log(AnalyticsEvents.storyComplete, {
       'stage': item.stage,
@@ -606,9 +613,9 @@ class LearningService {
     _afterWrite(
       store,
       childId,
-      xp: item.xp,
+      xp: grantedXp,
       coins: coins,
-      firstInSubject: firstInSubject,
+      firstInSubject: !alreadyRead && firstInSubject,
     );
   }
 

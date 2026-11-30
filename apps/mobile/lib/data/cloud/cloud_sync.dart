@@ -150,6 +150,11 @@ abstract class FirestoreExtendedSyncWriter extends FirestoreSyncWriter {
     required String studentId,
     required Map<String, Object?> data,
   });
+
+  Future<void> deleteProfile({
+    required String uid,
+    required String profileId,
+  });
 }
 
 /// Production [FirestoreSyncWriter] backed by [FirebaseFirestore].
@@ -235,6 +240,27 @@ class SdkFirestoreSyncWriter implements FirestoreExtendedSyncWriter {
         .collection('roster')
         .doc(studentId)
         .set(data, SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> deleteProfile({
+    required String uid,
+    required String profileId,
+  }) async {
+    final profileRef = _db
+        .collection('accounts')
+        .doc(uid)
+        .collection('profiles')
+        .doc(profileId);
+    final progressSnap = await profileRef.collection('progress').get();
+    for (final d in progressSnap.docs) {
+      await d.reference.delete();
+    }
+    final creativeSnap = await profileRef.collection('creative').get();
+    for (final d in creativeSnap.docs) {
+      await d.reference.delete();
+    }
+    await profileRef.delete();
   }
 }
 
@@ -359,6 +385,16 @@ class FirestoreSyncApi implements SyncApi {
     final ext = w is FirestoreExtendedSyncWriter ? w : null;
 
     for (final op in ops) {
+      if (ext != null && op.opType == 'profile_delete') {
+        final profileId = (op.payload['profileId'] as String?)?.trim() ?? '';
+        if (profileId.isNotEmpty) {
+          await ext.deleteProfile(uid: uid, profileId: profileId);
+          results[op.clientOpId] = 'applied';
+        } else {
+          results[op.clientOpId] = 'rejected';
+        }
+        continue;
+      }
       if (ext != null && op.opType == 'classroom_focus') {
         final code = (op.payload['classCode'] as String?)?.trim().toUpperCase() ?? '';
         final focus = (op.payload['focusSubject'] as String?)?.trim() ?? '';

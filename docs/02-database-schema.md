@@ -1,3 +1,5 @@
+> **Architecture Note:** This document describes the target Phase-2 enterprise/AWS blueprint. For the shipping v1 Flutter + Hive + Firebase system, see the root [README.md](../README.md).
+
 # 2. Database Schema (PostgreSQL 16)
 
 Conventions: `uuid` PKs (`gen_random_uuid()`), `created_at`/`updated_at timestamptz NOT NULL DEFAULT now()` on every table (omitted below for brevity), soft deletes only where compliance requires (`deleted_at`), all FKs indexed. Enum types are real Postgres enums. Multi-language text lives in `translations`, not in wide columns.

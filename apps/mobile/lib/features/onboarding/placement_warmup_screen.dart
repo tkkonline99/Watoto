@@ -15,41 +15,77 @@ import '../../domain/models/child_profile.dart';
 
 class _WarmupQuestion {
   const _WarmupQuestion({
-    required this.prompt,
+    required this.promptEn,
+    required this.promptSw,
+    required this.promptFr,
     required this.glyphs,
-    required this.options,
+    required this.optionsEn,
+    required this.optionsSw,
+    required this.optionsFr,
     required this.answer,
   });
 
-  final String prompt;
+  final String promptEn;
+  final String promptSw;
+  final String promptFr;
   final List<String> glyphs;
-  final List<String> options;
+  final List<String> optionsEn;
+  final List<String> optionsSw;
+  final List<String> optionsFr;
   final int answer;
+
+  String promptFor(String lang) => switch (lang) {
+        'sw' => promptSw,
+        'fr' => promptFr,
+        _ => promptEn,
+      };
+
+  List<String> optionsFor(String lang) => switch (lang) {
+        'sw' => optionsSw,
+        'fr' => optionsFr,
+        _ => optionsEn,
+      };
 }
 
 const _questions = <_WarmupQuestion>[
   _WarmupQuestion(
-    prompt: 'How many stars do you see?',
+    promptEn: 'How many stars do you see?',
+    promptSw: 'Unaona nyota ngapi?',
+    promptFr: 'Combien d’étoiles vois-tu ?',
     glyphs: ['⭐', '⭐', '⭐'],
-    options: ['2', '3', '4'],
+    optionsEn: ['2', '3', '4'],
+    optionsSw: ['2', '3', '4'],
+    optionsFr: ['2', '3', '4'],
     answer: 1,
   ),
   _WarmupQuestion(
-    prompt: 'Which animal starts with the letter D?',
+    promptEn: 'Which animal starts with the letter D?',
+    promptSw: 'Mnyama yupi anaanza na herufi M?',
+    promptFr: 'Quel animal commence par la lettre C ?',
     glyphs: ['🐶'],
-    options: ['Dog', 'Cat', 'Fish'],
+    optionsEn: ['Dog', 'Cat', 'Fish'],
+    optionsSw: ['Mbwa', 'Paka', 'Samaki'],
+    optionsFr: ['Chien', 'Oiseau', 'Poisson'],
     answer: 0,
   ),
   _WarmupQuestion(
-    prompt: 'What is 4 + 3?',
+    promptEn: 'What is 4 + 3?',
+    promptSw: 'Hesabu 4 + 3 ni ngapi?',
+    promptFr: 'Combien font 4 + 3 ?',
     glyphs: ['🍎', '🍎', '🍎', '🍎'],
-    options: ['6', '7', '8'],
+    optionsEn: ['6', '7', '8'],
+    optionsSw: ['6', '7', '8'],
+    optionsFr: ['6', '7', '8'],
     answer: 1,
   ),
   _WarmupQuestion(
-    prompt: 'A lion has 8 berries and eats 3. How many are left?',
+    promptEn: 'A lion has 8 berries and eats 3. How many are left?',
+    promptSw: 'Simba ana matunda 8 na anakula 3. Yanabaki mangapi?',
+    promptFr: 'Un lion a 8 baies et en mange 3. Combien en reste-t-il ?',
     glyphs: ['🦁'],
-    options: ['4', '5', '6'],
+    optionsEn: ['4', '5', '6'],
+    optionsSw: ['4', '5', '6'],
+    optionsFr: ['4', '5', '6'],
     answer: 1,
   ),
 ];
@@ -62,8 +98,8 @@ AgeBand recommendedBandForScore(int correct) {
   return AgeBand.b9_10;
 }
 
-/// Playful 4-question placement check that adjusts the child's starting
-/// learning band based on what they already know, not just their age.
+/// Playful 4-question trilingual placement check that adjusts the child's
+/// starting learning band based on what they already know, not just their age.
 class PlacementWarmupScreen extends ConsumerStatefulWidget {
   const PlacementWarmupScreen({super.key});
 
@@ -90,7 +126,7 @@ class _PlacementWarmupScreenState
     final lang = ref.read(localeProvider).languageCode;
     unawaited(
       ref.read(narrationProvider.notifier).speak(
-            _questions[_index].prompt,
+            _questions[_index].promptFor(lang),
             lang,
             style: SpeakStyle.lesson,
           ),
@@ -130,7 +166,27 @@ class _PlacementWarmupScreenState
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(localeProvider).languageCode;
     if (_done) {
+      final bandLabel = _placedBand?.label ?? '3-5';
+      final doneTitle = switch (lang) {
+        'sw' => 'Ngazi Yako ya Kuanzia Iko Tayari!',
+        'fr' => 'Ton Niveau de Départ est Prêt !',
+        _ => 'Your Starting Level is Ready!',
+      };
+      final doneBody = switch (lang) {
+        'sw' =>
+          'Umejibu maswali $_correct kati ya ${_questions.length} kwa usahihi — umewekwa kwenye Miaka $bandLabel.',
+        'fr' =>
+          'Tu as réussi $_correct sur ${_questions.length} — placé dans la tranche $bandLabel ans.',
+        _ =>
+          'You answered $_correct of ${_questions.length} right — placed in Ages $bandLabel.',
+      };
+      final startLabel = switch (lang) {
+        'sw' => 'Anza Kujifunza',
+        'fr' => 'Commencer à Apprendre',
+        _ => 'Start Learning',
+      };
       return Scaffold(
         backgroundColor: WatotoColors.cloud,
         body: SafeArea(
@@ -142,10 +198,10 @@ class _PlacementWarmupScreenState
                 children: [
                   const MascotWidget(mood: MascotMood.cheer, size: 112),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Your Starting Level is Ready!',
+                  Text(
+                    doneTitle,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'Baloo2',
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -154,7 +210,7 @@ class _PlacementWarmupScreenState
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'You answered $_correct of ${_questions.length} right — placed in Ages ${_placedBand?.label ?? '3-5'}.',
+                    doneBody,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 16,
@@ -165,7 +221,7 @@ class _PlacementWarmupScreenState
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: () => context.go('/'),
-                    child: const Text('Start Learning'),
+                    child: Text(startLabel),
                   ),
                 ],
               ),
@@ -176,6 +232,13 @@ class _PlacementWarmupScreenState
     }
 
     final q = _questions[_index];
+    final options = q.optionsFor(lang);
+    final appBarTitle = switch (lang) {
+      'sw' => 'Majaribio ya Haraka (${_index + 1}/${_questions.length})',
+      'fr' => 'Petit Échauffement (${_index + 1}/${_questions.length})',
+      _ => 'Quick Warm-Up (${_index + 1}/${_questions.length})',
+    };
+
     return Scaffold(
       backgroundColor: WatotoColors.cloud,
       appBar: AppBar(
@@ -184,7 +247,7 @@ class _PlacementWarmupScreenState
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: Text('Quick Warm-Up (${_index + 1}/${_questions.length})'),
+        title: Text(appBarTitle),
       ),
       body: SafeArea(
         child: Padding(
@@ -215,7 +278,7 @@ class _PlacementWarmupScreenState
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      q.prompt,
+                      q.promptFor(lang),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontFamily: 'Baloo2',
@@ -228,7 +291,7 @@ class _PlacementWarmupScreenState
                 ),
               ),
               const SizedBox(height: 20),
-              for (var i = 0; i < q.options.length; i++)
+              for (var i = 0; i < options.length; i++)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: SizedBox(
@@ -242,7 +305,7 @@ class _PlacementWarmupScreenState
                       ),
                       onPressed: () => _pick(i),
                       child: Text(
-                        q.options[i],
+                        options[i],
                         style: const TextStyle(
                           fontFamily: 'Baloo2',
                           fontSize: 20,
