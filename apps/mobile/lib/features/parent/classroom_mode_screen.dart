@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/network/classroom_sync_service.dart';
 import '../../core/offline/offline_providers.dart';
+import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../gamification/skill_mastery.dart';
 import '../library/library_repository.dart';
@@ -31,8 +32,8 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
   late String _classCode;
   late String _focusSubject;
   String? _joinedCode;
-  List<({String studentId, String nickname, int completedCount})> _remoteRoster =
-      const [];
+  List<({String studentId, String nickname, int completedCount})>
+  _remoteRoster = const [];
   final _joinCtrl = TextEditingController();
 
   static const _subjects = ['Math', 'Reading', 'Science', 'Animals', 'Coding'];
@@ -52,14 +53,33 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
     super.dispose();
   }
 
+  String _subjectLabel(String subject, String lang) {
+    return switch ((subject, lang)) {
+      ('Math', 'sw') => 'Hisabati',
+      ('Math', 'fr') => 'Maths',
+      ('Reading', 'sw') => 'Kusoma',
+      ('Reading', 'fr') => 'Lecture',
+      ('Science', 'sw') => 'Sayansi',
+      ('Science', 'fr') => 'Sciences',
+      ('Animals', 'sw') => 'Wanyama',
+      ('Animals', 'fr') => 'Animaux',
+      ('Coding', 'sw') => 'Mantiki',
+      ('Coding', 'fr') => 'Code',
+      _ => subject,
+    };
+  }
+
   Future<void> _joinClass() async {
     final code = _joinCtrl.text.trim().toUpperCase();
     if (code.length < 4) return;
+    final lang = ref.read(localeProvider).languageCode;
     final store = ref.read(offlineStoreProvider);
     setState(() => _joinedCode = code);
     unawaited(store.setCustomSetting(_joinedKey, code));
     _joinCtrl.clear();
-    final remoteFocus = await ClassroomSyncService(store).pullClassroomFocus(code);
+    final remoteFocus = await ClassroomSyncService(
+      store,
+    ).pullClassroomFocus(code);
     for (final child in store.children) {
       unawaited(
         ClassroomSyncService(store).pushRosterCheckIn(
@@ -74,15 +94,21 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
     if (remoteFocus != null) {
       setState(() => _focusSubject = remoteFocus);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          remoteFocus != null
-              ? 'Joined class $code ($remoteFocus focus)!'
-              : 'Joined class $code!',
-        ),
-      ),
-    );
+    final msg = switch (lang) {
+      'sw' =>
+        remoteFocus != null
+            ? 'Umejiunga na darasa $code (somo: ${_subjectLabel(remoteFocus, lang)})!'
+            : 'Umejiunga na darasa $code!',
+      'fr' =>
+        remoteFocus != null
+            ? 'Classe $code rejointe (thème : ${_subjectLabel(remoteFocus, lang)}) !'
+            : 'Classe $code rejointe !',
+      _ =>
+        remoteFocus != null
+            ? 'Joined class $code ($remoteFocus focus)!'
+            : 'Joined class $code!',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   void _rotateCode() {
@@ -112,9 +138,86 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(localeProvider).languageCode;
     final store = ref.watch(offlineStoreProvider);
     final students = store.children;
     final libAsync = ref.watch(libraryProvider);
+
+    final screenTitle = switch (lang) {
+      'sw' => 'Hali ya Darasani',
+      'fr' => 'Mode Classe',
+      _ => 'Classroom Mode',
+    };
+    final codeTitle = switch (lang) {
+      'sw' => 'Msimbo wa Darasa: $_classCode',
+      'fr' => 'Code de classe : $_classCode',
+      _ => 'Class Code: $_classCode',
+    };
+    final codeSubtitle = switch (lang) {
+      'sw' => 'Shiriki na wanafunzi kusawazisha somo kuu',
+      'fr' => 'Partagez avec les élèves pour synchroniser la matière',
+      _ => 'Share with students to sync focus skills',
+    };
+    final copyTooltip = switch (lang) {
+      'sw' => 'Nakili Msimbo',
+      'fr' => 'Copier le code',
+      _ => 'Copy Code',
+    };
+    final copiedMsg = switch (lang) {
+      'sw' => 'Msimbo wa darasa umenakiliwa!',
+      'fr' => 'Code de classe copié !',
+      _ => 'Class code copied!',
+    };
+    final rotateTooltip = switch (lang) {
+      'sw' => 'Msimbo Mpya',
+      'fr' => 'Nouveau code',
+      _ => 'New Code',
+    };
+    final focusHeading = switch (lang) {
+      'sw' => 'Somo Kuu Lililochaguliwa',
+      'fr' => 'Matière prioritaire assignée',
+      _ => 'Assigned Focus Subject',
+    };
+    final joinLabel = switch (lang) {
+      'sw' => 'Jiunge na Msimbo wa Darasa jingine',
+      'fr' => 'Rejoindre un autre code de classe',
+      _ => 'Join another Class Code',
+    };
+    final joinButtonLabel = switch (lang) {
+      'sw' => 'Jiunge',
+      'fr' => 'Rejoindre',
+      _ => 'Join',
+    };
+    final masteryHeading = switch (lang) {
+      'sw' => 'Umahiri wa Wanafunzi (${students.length})',
+      'fr' => 'Maîtrise des élèves (${students.length})',
+      _ => 'Student Mastery (${students.length})',
+    };
+    final csvCopiedMsg = switch (lang) {
+      'sw' => 'CSV isiyo na taarifa binafsi za mtoto imenakiliwa.',
+      'fr' => 'CSV anonymisé copié (aucune donnée personnelle d’enfant).',
+      _ => 'Anonymized pilot CSV copied (no child PII).',
+    };
+    final csvBtnLabel = switch (lang) {
+      'sw' => 'CSV ya Majaribio',
+      'fr' => 'CSV pilote',
+      _ => 'Pilot CSV',
+    };
+    final syncBtnLabel = switch (lang) {
+      'sw' => 'Sawazisha Orodha',
+      'fr' => 'Synchroniser',
+      _ => 'Sync Roster',
+    };
+    final emptyStudentsLabel = switch (lang) {
+      'sw' => 'Bado hakuna wasifu wa mwanafunzi ulioongezwa.',
+      'fr' => 'Aucun profil d’élève ajouté pour le moment.',
+      _ => 'No student profiles added yet.',
+    };
+    final loadErrorLabel = switch (lang) {
+      'sw' => 'Imeshindwa kupakia maktaba',
+      'fr' => 'Impossible de charger la bibliothèque',
+      _ => 'Could not load library',
+    };
 
     return Scaffold(
       backgroundColor: WatotoColors.cloud,
@@ -124,9 +227,9 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/parent'),
         ),
-        title: const Text(
-          'Classroom Mode',
-          style: TextStyle(
+        title: Text(
+          screenTitle,
+          style: const TextStyle(
             fontFamily: 'Baloo2',
             fontWeight: FontWeight.w800,
             color: WatotoColors.deep,
@@ -140,29 +243,29 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
             child: ListTile(
               leading: const Icon(Icons.qr_code_2_rounded, size: 36),
               title: Text(
-                'Class Code: $_classCode',
+                codeTitle,
                 style: const TextStyle(
                   fontFamily: 'Baloo2',
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              subtitle: const Text('Share with students to sync focus skills'),
+              subtitle: Text(codeSubtitle),
               trailing: Wrap(
                 spacing: 4,
                 children: [
                   IconButton(
-                    tooltip: 'Copy Code',
+                    tooltip: copyTooltip,
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: _classCode));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Class code copied!')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(copiedMsg)));
                     },
                     icon: const Icon(Icons.copy_rounded),
                   ),
                   IconButton(
-                    tooltip: 'New Code',
+                    tooltip: rotateTooltip,
                     onPressed: _rotateCode,
                     icon: const Icon(Icons.refresh_rounded),
                   ),
@@ -177,9 +280,9 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Assigned Focus Subject',
-                    style: TextStyle(
+                  Text(
+                    focusHeading,
+                    style: const TextStyle(
                       fontFamily: 'Baloo2',
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -192,7 +295,7 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                     children: [
                       for (final s in _subjects)
                         ChoiceChip(
-                          label: Text(s),
+                          label: Text(_subjectLabel(s, lang)),
                           selected: _focusSubject == s,
                           onSelected: (_) => _setFocus(s),
                         ),
@@ -201,7 +304,11 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                   if (_joinedCode != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Connected to Class: $_joinedCode',
+                      switch (lang) {
+                        'sw' => 'Imeunganishwa na Darasa: $_joinedCode',
+                        'fr' => 'Connecté à la classe : $_joinedCode',
+                        _ => 'Connected to Class: $_joinedCode',
+                      },
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: WatotoColors.leaf,
@@ -215,8 +322,8 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                         child: TextField(
                           controller: _joinCtrl,
                           textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                            labelText: 'Join another Class Code',
+                          decoration: InputDecoration(
+                            labelText: joinLabel,
                             isDense: true,
                           ),
                         ),
@@ -224,7 +331,7 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                       const SizedBox(width: 8),
                       FilledButton.tonal(
                         onPressed: _joinClass,
-                        child: const Text('Join'),
+                        child: Text(joinButtonLabel),
                       ),
                     ],
                   ),
@@ -246,7 +353,7 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                     runSpacing: 4,
                     children: [
                       Text(
-                        'Student Mastery (${students.length})',
+                        masteryHeading,
                         style: const TextStyle(
                           fontFamily: 'Baloo2',
                           fontSize: 18,
@@ -266,12 +373,14 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                                   final avg = recs.isEmpty
                                       ? 0
                                       : (recs
-                                                  .map((r) => r.lastScore)
-                                                  .reduce((a, b) => a + b) /
-                                              recs.length)
-                                          .round();
+                                                    .map((r) => r.lastScore)
+                                                    .reduce((a, b) => a + b) /
+                                                recs.length)
+                                            .round();
                                   final retries = recs.fold<int>(
-                                      0, (sum, r) => sum + r.retries);
+                                    0,
+                                    (sum, r) => sum + r.retries,
+                                  );
                                   lines.add(
                                     'S${i + 1},${s.ageBand.name},${recs.length},$avg,$retries',
                                   );
@@ -280,31 +389,31 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                                   ClipboardData(text: lines.join('\n')),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Anonymized pilot CSV copied (no child PII).',
-                                    ),
-                                  ),
+                                  SnackBar(content: Text(csvCopiedMsg)),
                                 );
                               },
                         icon: const Icon(Icons.download_rounded, size: 18),
-                        label: const Text('Pilot CSV'),
+                        label: Text(csvBtnLabel),
                       ),
                       TextButton.icon(
                         onPressed: () async {
-                          final roster = await ClassroomSyncService(store)
-                              .fetchClassroomRoster(_classCode);
+                          final roster = await ClassroomSyncService(
+                            store,
+                          ).fetchClassroomRoster(_classCode);
                           if (!mounted) return;
                           setState(() => _remoteRoster = roster);
                         },
                         icon: const Icon(Icons.sync_rounded, size: 18),
-                        label: const Text('Sync Roster'),
+                        label: Text(syncBtnLabel),
                       ),
                     ],
                   ),
                   StreamBuilder<
-                      List<({String studentId, String nickname, int completedCount})>>(
-                    stream: ClassroomSyncService(store).watchClassroomRoster(_classCode),
+                    List<({String studentId, String nickname, int completedCount})>
+                  >(
+                    stream: ClassroomSyncService(
+                      store,
+                    ).watchClassroomRoster(_classCode),
                     initialData: _remoteRoster,
                     builder: (context, snapshot) {
                       final roster = snapshot.data ?? _remoteRoster;
@@ -317,7 +426,16 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                           children: [
                             for (final r in roster)
                               Chip(
-                                label: Text('${r.nickname} · ${r.completedCount} done'),
+                                label: Text(
+                                  switch (lang) {
+                                    'sw' =>
+                                      '${r.nickname} · ${r.completedCount} zimekamilika',
+                                    'fr' =>
+                                      '${r.nickname} · ${r.completedCount} terminés',
+                                    _ =>
+                                      '${r.nickname} · ${r.completedCount} done',
+                                  },
+                                ),
                               ),
                           ],
                         ),
@@ -326,11 +444,11 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                   ),
                   const SizedBox(height: 8),
                   if (students.isEmpty)
-                    const Text('No student profiles added yet.')
+                    Text(emptyStudentsLabel)
                   else
                     libAsync.when(
                       loading: () => const LinearProgressIndicator(),
-                      error: (_, _) => const Text('Could not load library'),
+                      error: (_, _) => Text(loadErrorLabel),
                       data: (repo) => Column(
                         children: [
                           for (final s in students)
@@ -341,8 +459,28 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                                 style: const TextStyle(fontSize: 28),
                               ),
                               title: Text(s.nickname),
-                              subtitle: Text(
-                                'Focus: $_focusSubject • ${computeSubjectMastery(items: repo.all.where((i) => i.subject == _focusSubject).toList(), records: store.reviewRecords(s.id)).firstOrNull?.masteredCount ?? 0} mastered',
+                              subtitle: Builder(
+                                builder: (_) {
+                                  final mastered =
+                                      computeSubjectMastery(
+                                        items: repo.all
+                                            .where(
+                                              (i) => i.subject == _focusSubject,
+                                            )
+                                            .toList(),
+                                        records: store.reviewRecords(s.id),
+                                      ).firstOrNull?.masteredCount ??
+                                      0;
+                                  final subj = _subjectLabel(
+                                    _focusSubject,
+                                    lang,
+                                  );
+                                  return Text(switch (lang) {
+                                    'sw' => 'Somo: $subj • $mastered amemudu',
+                                    'fr' => 'Matière : $subj • $mastered maîtrisés',
+                                    _ => 'Focus: $_focusSubject • $mastered mastered',
+                                  });
+                                },
                               ),
                             ),
                         ],

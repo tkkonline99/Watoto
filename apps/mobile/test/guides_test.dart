@@ -77,7 +77,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Grade 4 — Ages 9–10'),
       400,
-      scrollable: find.byType(Scrollable),
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Grade 4 — Ages 9–10'), findsOneWidget);
   });
@@ -88,5 +88,37 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Math'), findsOneWidget);
     expect(find.text('MATH — GRADE 1 (AGES 6–7)'), findsOneWidget);
     expect(find.text('1. Program Overview'), findsOneWidget);
+  });
+
+  test('Kiswahili and French bundles localize all 35 guides with valid headings', () async {
+    for (final lang in ['sw', 'fr']) {
+      final repo = await GuidesRepository.load(locale: lang);
+      expect(repo.locale, lang);
+      expect(repo.groups, hasLength(7));
+      final docs = [for (final g in repo.groups) ...g.docs];
+      expect(docs, hasLength(35));
+      for (final doc in docs) {
+        final md = await doc.loadMarkdown();
+        expect(md.trim().length, greaterThan(400), reason: '$lang:${doc.id}');
+        expect(md, startsWith('# '), reason: '$lang:${doc.id} starts with # ');
+      }
+    }
+    final swRepo = await GuidesRepository.load(locale: 'sw');
+    expect(swRepo.byId['g1-math']?.title, 'Hisabati');
+    final frRepo = await GuidesRepository.load(locale: 'fr');
+    expect(frRepo.byId['g1-math']?.title, 'Mathématiques');
+  });
+
+  testWidgets('guides search filters list and clears cleanly', (tester) async {
+    await pumpWithAssets(tester, const GuidesScreen());
+
+    await tester.enterText(
+      find.byKey(const ValueKey('guides-search-field')),
+      'Milestones',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Milestones & Activities (Ages 0–5)'), findsOneWidget);
+    expect(find.text('Master Curriculum Overview'), findsNothing);
   });
 }

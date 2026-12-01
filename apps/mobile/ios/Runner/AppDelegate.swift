@@ -1,5 +1,6 @@
 import AVFoundation
 import Flutter
+import Security
 import Speech
 import StoreKit
 import UIKit
@@ -54,6 +55,61 @@ import UIKit
         result(nil)
       }
     }
+    let keystoreChannel = FlutterMethodChannel(
+      name: "app.watoto.keystore",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    keystoreChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "getOrCreateHiveKey":
+        if let keyData = Self.getOrCreateKeychainHiveKey() {
+          result(FlutterStandardTypedData(bytes: keyData))
+        } else {
+          result(nil)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static func getOrCreateKeychainHiveKey() -> Data? {
+    let service = "app.watoto.keystore"
+    let account = "hive_aes_256_v1"
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecSuccess, let existing = item as? Data, existing.count == 32 {
+      return existing
+    }
+    if status != errSecItemNotFound {
+      let deleteQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: account,
+      ]
+      SecItemDelete(deleteQuery as CFDictionary)
+    }
+    var bytes = [UInt8](repeating: 0, count: 32)
+    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+      return nil
+    }
+    let fresh = Data(bytes)
+    let addQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecValueData as String: fresh,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+    return addStatus == errSecSuccess ? fresh : nil
   }
 
   @available(iOS 15.0, *)

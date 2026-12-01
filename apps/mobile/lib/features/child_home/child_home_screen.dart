@@ -309,8 +309,26 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
                   locale: lang,
                   onLaunch: () async {
                     final activeId = child.id;
+                    final targetId = memoryBoost.item.id;
                     final bonus = memoryBoost.bonusCoins;
-                    await context.push('/play/${memoryBoost.item.id}');
+                    final beforeXp = store.xpFor(activeId);
+                    final beforeRead = store.hasReadStory(activeId, targetId);
+                    final beforeReviewedAt = store
+                        .reviewRecords(activeId)
+                        .where((r) => r.itemId == targetId)
+                        .firstOrNull
+                        ?.lastAt;
+                    await context.push('/play/$targetId');
+                    final afterReviewedAt = store
+                        .reviewRecords(activeId)
+                        .where((r) => r.itemId == targetId)
+                        .firstOrNull
+                        ?.lastAt;
+                    final completedRun =
+                        store.xpFor(activeId) > beforeXp ||
+                        (!beforeRead && store.hasReadStory(activeId, targetId)) ||
+                        afterReviewedAt != beforeReviewedAt;
+                    if (!completedRun) return;
                     final today = dayKeyOf(DateTime.now());
                     final claimKey = 'memory_boost_day:$activeId';
                     if (store.getCustomSetting(claimKey) != today) {

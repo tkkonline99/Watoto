@@ -118,7 +118,12 @@ class SessionState {
 }
 
 class SessionController extends StateNotifier<SessionState> {
-  SessionController(this._store, this._analytics, [this._auth])
+  SessionController(
+    this._store,
+    this._analytics, [
+    this._auth,
+    this._syncApi,
+  ])
     : super(
         SessionState(
           onboardingComplete: _store.onboardingComplete,
@@ -136,6 +141,7 @@ class SessionController extends StateNotifier<SessionState> {
   final OfflineStore _store;
   final AnalyticsService _analytics;
   final AuthService? _auth;
+  final SyncApi? _syncApi;
 
   Future<ChildProfile> completeOnboarding({
     required ConsentRecord consent,
@@ -201,17 +207,47 @@ class SessionController extends StateNotifier<SessionState> {
     state = state._copy(loggedIn: true, authenticated: true);
   }
 
-  /// Signs in to the local account at the front door; returns false on a
-  /// credential mismatch. Opens the app, **not** the Parent Zone.
+  /// Signs in to the local account at the front door (or provisions and pulls
+  /// the family's cloud state when signing into Firebase on a new device);
+  /// returns false on a credential mismatch. Opens the app, **not** the Parent Zone.
   Future<bool> signIn(String email, String password) async {
-    final ok = await _store.signIn(email, password);
+    var ok = await _store.signIn(email, password);
+    var pulledCloud = false;
     if (ok) {
       if (isFirebaseInitialized && _auth != null) {
         try {
           await _auth.signInParent(email: email, password: password);
+          final api = _syncApi;
+          if (api is FirestoreSyncApi) {
+            final restored = await api.pullIntoStore(_store);
+            pulledCloud = !restored.isEmpty;
+          }
         } catch (_) {}
       }
-      state = state._copy(loggedIn: true, authenticated: true);
+    } else if (!_store.hasAccount && isFirebaseInitialized && _auth != null) {
+      // Reinstall / second-device sign-in: verify via Firebase Auth first,
+      // persist local encrypted credentials, and pull Firestore profiles/progress.
+      try {
+        await _auth.signInParent(email: email, password: password);
+        await _store.createAccount(email, password);
+        ok = true;
+        final api = _syncApi;
+        if (api is FirestoreSyncApi) {
+          final restored = await api.pullIntoStore(_store);
+          pulledCloud = !restored.isEmpty;
+        }
+      } catch (_) {
+        ok = false;
+      }
+    }
+    if (ok) {
+      state = state._copy(
+        onboardingComplete: _store.onboardingComplete,
+        activeChildId: _store.activeChildId,
+        loggedIn: true,
+        authenticated: true,
+        profilesRev: pulledCloud ? state.profilesRev + 1 : state.profilesRev,
+      );
     }
     return ok;
   }
@@ -307,6 +343,7 @@ final sessionProvider = StateNotifierProvider<SessionController, SessionState>(
     ref.watch(offlineStoreProvider),
     ref.watch(analyticsProvider),
     ref.watch(authServiceProvider),
+    ref.watch(syncApiProvider),
   ),
 );
 

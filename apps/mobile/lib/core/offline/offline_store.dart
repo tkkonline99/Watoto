@@ -91,16 +91,81 @@ class OfflineStore {
   };
 
 
-  static Future<OfflineStore> open({bool inMemory = false}) async {
-    Future<Box<T>> openBox<T>(String name) => inMemory
-        ? Hive.openBox<T>(name, bytes: Uint8List(0))
-        : Hive.openBox<T>(name);
-    return OfflineStore._(
-      await openBox<String>('progress'),
-      await openBox<String>('sync_queue'),
-      await openBox<int>('stats'),
-      await openBox<String>('account'),
-    );
+  static Future<OfflineStore> open({
+    bool inMemory = false,
+    List<int>? encryptionKey,
+  }) async {
+    if (inMemory) {
+      Future<Box<T>> openMem<T>(String name) =>
+          Hive.openBox<T>(name, bytes: Uint8List(0));
+      return OfflineStore._(
+        await openMem<String>('progress'),
+        await openMem<String>('sync_queue'),
+        await openMem<int>('stats'),
+        await openMem<String>('account'),
+      );
+    }
+
+    final cipher = (encryptionKey != null && encryptionKey.length == 32)
+        ? HiveAesCipher(encryptionKey)
+        : null;
+    if (cipher == null) {
+      return OfflineStore._(
+        await Hive.openBox<String>('progress'),
+        await Hive.openBox<String>('sync_queue'),
+        await Hive.openBox<int>('stats'),
+        await Hive.openBox<String>('account'),
+      );
+    }
+
+    final meta = await Hive.openBox<String>('watoto_box_meta');
+    try {
+      return OfflineStore._(
+        await _openEncryptedOrMigrate<String>('progress', cipher, meta),
+        await _openEncryptedOrMigrate<String>('sync_queue', cipher, meta),
+        await _openEncryptedOrMigrate<int>('stats', cipher, meta),
+        await _openEncryptedOrMigrate<String>('account', cipher, meta),
+      );
+    } finally {
+      await meta.close();
+    }
+  }
+
+  static Future<Box<T>> _openEncryptedOrMigrate<T>(
+    String name,
+    HiveAesCipher cipher,
+    Box<String> meta,
+  ) async {
+    final markerKey = 'encrypted:$name';
+    if (meta.get(markerKey) == 'v1') {
+      return Hive.openBox<T>(name, encryptionCipher: cipher);
+    }
+
+    final exists = await Hive.boxExists(name);
+    if (!exists) {
+      final box = await Hive.openBox<T>(name, encryptionCipher: cipher);
+      await meta.put(markerKey, 'v1');
+      return box;
+    }
+
+    // Existing unencrypted box on disk: open with crashRecovery: false so Hive
+    // never truncates an already-encrypted box if the meta marker was cleared.
+    try {
+      final legacy = await Hive.openBox<T>(name, crashRecovery: false);
+      final snapshot = Map<dynamic, T>.from(legacy.toMap());
+      await legacy.deleteFromDisk();
+      final encrypted = await Hive.openBox<T>(name, encryptionCipher: cipher);
+      if (snapshot.isNotEmpty) {
+        await encrypted.putAll(snapshot);
+        await encrypted.flush();
+      }
+      await meta.put(markerKey, 'v1');
+      return encrypted;
+    } on HiveError {
+      final encrypted = await Hive.openBox<T>(name, encryptionCipher: cipher);
+      await meta.put(markerKey, 'v1');
+      return encrypted;
+    }
   }
 
   // ---------------------------------------------------------------- account

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/publish_config.dart';
+import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../router/return_to.dart';
 import 'entitlements.dart';
@@ -20,21 +21,42 @@ class CreditsScreen extends ConsumerStatefulWidget {
 class _CreditsScreenState extends ConsumerState<CreditsScreen> {
   String? _busyPackId;
 
+  String _packTitle(CreditPack pack, String lang) {
+    return switch (lang) {
+      'sw' => 'Salio la Michezo ${pack.credits}',
+      'fr' => '${pack.credits} crédits de jeu',
+      _ => pack.title,
+    };
+  }
+
+  String? _packBadge(CreditPack pack, String lang) {
+    final b = pack.badge;
+    if (b == null) return null;
+    return switch ((b, lang)) {
+      ('Popular', 'sw') => 'Maarufu',
+      ('Popular', 'fr') => 'Populaire',
+      ('Best Value', 'sw') => 'Thamani Bora',
+      ('Best Value', 'fr') => 'Meilleure offre',
+      _ => b,
+    };
+  }
+
   Future<void> _buy(CreditPack pack) async {
+    final lang = ref.read(localeProvider).languageCode;
     setState(() => _busyPackId = pack.id);
     final ok = await ref.read(playCreditsProvider.notifier).buyPack(pack);
     if (!mounted) return;
     setState(() => _busyPackId = null);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Added ${pack.credits} Play Credits!'
-              : 'Purchase could not be completed.',
-        ),
-      ),
-    );
+    final msg = switch ((ok, lang)) {
+      (true, 'sw') => 'Umeongeza Salio la Michezo ${pack.credits}!',
+      (true, 'fr') => '${pack.credits} crédits de jeu ajoutés !',
+      (true, _) => 'Added ${pack.credits} Play Credits!',
+      (false, 'sw') => 'Ununuzi haukuweza kukamilika.',
+      (false, 'fr') => 'L’achat n’a pas pu être finalisé.',
+      (false, _) => 'Purchase could not be completed.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
     if (ok) {
       final router = GoRouter.maybeOf(context);
@@ -47,12 +69,53 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(localeProvider).languageCode;
     final creditsState = ref.watch(playCreditsProvider);
     final showStorePacks = !publishFreeOnly || sandboxIapEnabled;
 
+    final appBarTitle = switch (lang) {
+      'sw' => 'Salio la Michezo na Kikomo cha Siku',
+      'fr' => 'Crédits de jeu et limite quotidienne',
+      _ => 'Play Credits & Daily Limit',
+    };
+    final balanceTitle = switch (lang) {
+      'sw' => 'Salio la Michezo: ${creditsState.credits}',
+      'fr' => 'Solde de crédits : ${creditsState.credits}',
+      _ => 'Play Credits Balance: ${creditsState.credits}',
+    };
+    final usageSubtitle = creditsState.isUnlimited
+        ? switch (lang) {
+            'sw' => 'Kikomo cha siku: Michezo isiyo na kikomo kila siku',
+            'fr' => 'Limite quotidienne : Jeux gratuits illimités par jour',
+            _ => 'Daily limit: Unlimited free games per day',
+          }
+        : switch (lang) {
+            'sw' =>
+              'Leo: Michezo ${creditsState.playsUsedToday} / ${creditsState.dailyLimit} ya bure imetumika',
+            'fr' =>
+              'Aujourd’hui : ${creditsState.playsUsedToday} / ${creditsState.dailyLimit} jeux gratuits utilisés',
+            _ =>
+              'Today: ${creditsState.playsUsedToday} / ${creditsState.dailyLimit} free games used',
+          };
+    final limitHeading = switch (lang) {
+      'sw' => 'Kikomo cha Michezo ya Bure kwa Siku',
+      'fr' => 'Limite quotidienne de jeux gratuits',
+      _ => 'Daily Free Games Limit',
+    };
+    final buyHeading = switch (lang) {
+      'sw' => 'Nunua Salio la Ziada la Michezo',
+      'fr' => 'Acheter des crédits supplémentaires',
+      _ => 'Buy Extra Play Credits',
+    };
+    final buyLabel = switch (lang) {
+      'sw' => 'Nunua',
+      'fr' => 'Acheter',
+      _ => 'Buy',
+    };
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Play Credits & Daily Limit'),
+        title: Text(appBarTitle),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
@@ -82,7 +145,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Play Credits Balance: ${creditsState.credits}',
+                  balanceTitle,
                   style: const TextStyle(
                     fontFamily: 'Baloo2',
                     fontSize: 22,
@@ -91,19 +154,14 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  creditsState.isUnlimited
-                      ? 'Daily limit: Unlimited free games per day'
-                      : 'Today: ${creditsState.playsUsedToday} / ${creditsState.dailyLimit} free games used',
-                  style: const TextStyle(fontSize: 15),
-                ),
+                Text(usageSubtitle, style: const TextStyle(fontSize: 15)),
               ],
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Daily Free Games Limit',
-            style: TextStyle(
+          Text(
+            limitHeading,
+            style: const TextStyle(
               fontFamily: 'Baloo2',
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -117,7 +175,19 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
             children: [
               for (final limit in const [3, 5, 10, 0])
                 ChoiceChip(
-                  label: Text(limit == 0 ? 'Unlimited' : '$limit / day'),
+                  label: Text(
+                    limit == 0
+                        ? switch (lang) {
+                            'sw' => 'Bila kikomo',
+                            'fr' => 'Illimité',
+                            _ => 'Unlimited',
+                          }
+                        : switch (lang) {
+                            'sw' => '$limit / siku',
+                            'fr' => '$limit / jour',
+                            _ => '$limit / day',
+                          },
+                  ),
                   selected: creditsState.dailyLimit == limit,
                   onSelected: (_) => ref
                       .read(playCreditsProvider.notifier)
@@ -127,9 +197,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
           ),
           if (showStorePacks) ...[
             const SizedBox(height: 24),
-            const Text(
-              'Buy Extra Play Credits',
-              style: TextStyle(
+            Text(
+              buyHeading,
+              style: const TextStyle(
                 fontFamily: 'Baloo2',
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -149,36 +219,51 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                     vertical: 8,
                   ),
                   leading: const Text('🎟️', style: TextStyle(fontSize: 28)),
-                  title: Row(
-                    children: [
-                      Text(
-                        pack.title,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      if (pack.badge != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: WatotoColors.mango.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            pack.badge!,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: WatotoColors.deep,
+                  title: Builder(
+                    builder: (_) {
+                      final badge = _packBadge(pack, lang);
+                      return Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _packTitle(pack, lang),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (badge != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: WatotoColors.mango.withValues(
+                                  alpha: 0.2,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                badge,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: WatotoColors.deep,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   ),
-                  subtitle: Text('${pack.priceLabel} • In-App Store Purchase'),
+                  subtitle: Text(switch (lang) {
+                    'sw' => '${pack.priceLabel} • Ununuzi wa Duka la Programu',
+                    'fr' => '${pack.priceLabel} • Achat intégré à la boutique',
+                    _ => '${pack.priceLabel} • In-App Store Purchase',
+                  }),
                   trailing: FilledButton(
                     onPressed: _busyPackId != null ? null : () => _buy(pack),
                     child: _busyPackId == pack.id
@@ -187,7 +272,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Buy'),
+                        : Text(buyLabel),
                   ),
                 ),
               ),
@@ -203,13 +288,20 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                   vertical: 10,
                 ),
                 leading: const Text('🌟', style: TextStyle(fontSize: 28)),
-                title: const Text(
-                  'Unlimited Monthly Subscription',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                title: Text(
+                  switch (lang) {
+                    'sw' => 'Usajili wa Kila Mwezi Usio na Kikomo',
+                    'fr' => 'Abonnement mensuel illimité',
+                    _ => 'Unlimited Monthly Subscription',
+                  },
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-                subtitle: const Text(
-                  'Unlock unlimited daily games across all stages.',
-                ),
+                subtitle: Text(switch (lang) {
+                  'sw' => 'Fungua michezo isiyo na kikomo kwa hatua zote.',
+                  'fr' =>
+                    'Débloquez des jeux quotidiens illimités à tous les niveaux.',
+                  _ => 'Unlock unlimited daily games across all stages.',
+                }),
                 trailing: FilledButton.tonal(
                   onPressed: () {
                     final router = GoRouter.maybeOf(context);
@@ -219,7 +311,11 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                         : '/paywall';
                     router?.go(target);
                   },
-                  child: const Text('Subscribe'),
+                  child: Text(switch (lang) {
+                    'sw' => 'Jiunge',
+                    'fr' => 'S’abonner',
+                    _ => 'Subscribe',
+                  }),
                 ),
               ),
             ),

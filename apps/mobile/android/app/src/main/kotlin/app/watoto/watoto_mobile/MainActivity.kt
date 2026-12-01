@@ -2,8 +2,18 @@ package app.watoto.watoto_mobile
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.speech.RecognizerIntent
+import android.util.Base64
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -76,6 +86,67 @@ class MainActivity : FlutterActivity() {
                 "restore" -> restorePurchases(result)
                 else -> result.notImplemented()
             }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "app.watoto.keystore"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getOrCreateHiveKey" -> result.success(getOrCreateKeystoreHiveKey())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun getOrCreateKeystoreHiveKey(): ByteArray? {
+        return try {
+            val alias = "watoto_hive_master_v1"
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val masterKey: SecretKey = if (keyStore.containsAlias(alias)) {
+                (keyStore.getEntry(alias, null) as KeyStore.SecretKeyEntry).secretKey
+            } else {
+                val keyGen = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    "AndroidKeyStore"
+                )
+                keyGen.init(
+                    KeyGenParameterSpec.Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                    )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build()
+                )
+                keyGen.generateKey()
+            }
+
+            val prefs = getSharedPreferences("watoto_secure_keystore", Context.MODE_PRIVATE)
+            val wrappedB64 = prefs.getString("hive_key_ct_v1", null)
+            val ivB64 = prefs.getString("hive_key_iv_v1", null)
+            if (wrappedB64 != null && ivB64 != null) {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    masterKey,
+                    GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
+                )
+                val unwrapped = cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
+                if (unwrapped.size == 32) return unwrapped
+            }
+
+            val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val encCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            encCipher.init(Cipher.ENCRYPT_MODE, masterKey)
+            val ct = encCipher.doFinal(fresh)
+            prefs.edit()
+                .putString("hive_key_iv_v1", Base64.encodeToString(encCipher.iv, Base64.NO_WRAP))
+                .putString("hive_key_ct_v1", Base64.encodeToString(ct, Base64.NO_WRAP))
+                .apply()
+            fresh
+        } catch (_: Exception) {
+            null
         }
     }
 

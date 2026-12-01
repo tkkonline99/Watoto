@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:watoto_mobile/core/ai/watoto_ai_engine.dart';
 import 'package:watoto_mobile/core/audio/sound_effects.dart';
 import 'package:watoto_mobile/core/offline/offline_providers.dart';
 import 'package:watoto_mobile/core/offline/store_error.dart';
@@ -13,16 +15,20 @@ import 'package:watoto_mobile/data/cloud/cloud_sync.dart';
 import 'package:watoto_mobile/domain/models/consent.dart';
 import 'package:watoto_mobile/domain/rules/review.dart';
 import 'package:watoto_mobile/features/ai/ask_kibo_sheet.dart';
+import 'package:watoto_mobile/features/auth/credits_screen.dart';
 import 'package:watoto_mobile/features/auth/iap_bridge.dart';
 import 'package:watoto_mobile/features/gamification/word_of_the_day.dart';
 import 'package:watoto_mobile/features/library/library_models.dart';
 import 'package:watoto_mobile/features/library/library_repository.dart';
 import 'package:watoto_mobile/features/onboarding/placement_warmup_screen.dart';
 import 'package:watoto_mobile/features/onboarding/savanna_background.dart';
+import 'package:watoto_mobile/features/parent/classroom_mode_screen.dart';
 import 'package:watoto_mobile/l10n/gen/app_localizations.dart';
 
-class _RecordingExtendedWriter implements FirestoreExtendedSyncWriter {
+class _RecordingExtendedWriter
+    implements FirestoreExtendedSyncWriter, FirestoreSyncReader {
   final List<String> ops = [];
+  List<FirestoreRemoteProfile> remoteProfiles = const [];
 
   @override
   Future<void> setProfile({
@@ -77,6 +83,12 @@ class _RecordingExtendedWriter implements FirestoreExtendedSyncWriter {
     required String profileId,
   }) async {
     ops.add('deleteProfile:$uid/$profileId');
+  }
+
+  @override
+  Future<List<FirestoreRemoteProfile>> fetchRemoteProfiles(String uid) async {
+    ops.add('fetchRemoteProfiles:$uid');
+    return remoteProfiles;
   }
 }
 
@@ -385,5 +397,214 @@ void main() {
     } finally {
       handle.dispose();
     }
+  });
+
+  test('OfflineStore migrates unencrypted Hive boxes to AES-256 without data loss', () async {
+    final migDir = await Directory.systemTemp.createTemp('watoto_hive_mig_');
+    addTearDown(() async {
+      await Hive.close();
+      Hive.init(tempDir.path);
+      if (migDir.existsSync()) {
+        await migDir.delete(recursive: true);
+      }
+    });
+
+    await Hive.close();
+    Hive.init(migDir.path);
+
+    // 1. Legacy unencrypted install writes child profile, PIN, XP, and lesson.
+    final legacyStore = await OfflineStore.open();
+    final child = await legacyStore.completeOnboarding(
+      consent: const ConsentRecord(
+        coreData: true,
+        aiFeatures: true,
+        voiceRecording: false,
+        recordedAt: null,
+      ),
+      pin: '4321',
+      nickname: 'ZuriCipherMarker',
+      avatarKey: 'giraffe',
+      birthYear: 2019,
+    );
+    await legacyStore.recordLessonCompleted(
+      childId: child.id,
+      lessonId: 's03.math.lesson.01',
+      scorePct: 95,
+      timeSpentS: 42,
+      xpEarned: 25,
+    );
+    await legacyStore.close();
+
+    final accountHiveFile = File('${migDir.path}/account.hive');
+    expect(accountHiveFile.existsSync(), isTrue);
+    final plainBytes = await accountHiveFile.readAsBytes();
+    expect(
+      latin1.decode(plainBytes).contains('ZuriCipherMarker'),
+      isTrue,
+      reason: 'Unencrypted box contains plaintext nickname before migration',
+    );
+
+    // 2. App upgrades and opens with a 32-byte AES-256 key.
+    final aesKey = List<int>.generate(32, (i) => (i * 7 + 13) & 0xFF);
+    final encryptedStore = await OfflineStore.open(encryptionKey: aesKey);
+    expect(encryptedStore.onboardingComplete, isTrue);
+    expect(encryptedStore.verifyPin('4321'), isTrue);
+    expect(encryptedStore.children.single.nickname, 'ZuriCipherMarker');
+    expect(encryptedStore.xpFor(child.id), 25);
+    expect(
+      encryptedStore.progressFor(child.id, 's03.math.lesson.01')?['scorePct'],
+      95,
+    );
+    expect(encryptedStore.pendingOpCount, greaterThan(0));
+    await encryptedStore.close();
+
+    // Verify raw disk bytes no longer leak plaintext child nickname!
+    final cipherBytes = await File('${migDir.path}/account.hive').readAsBytes();
+    expect(
+      latin1.decode(cipherBytes).contains('ZuriCipherMarker'),
+      isFalse,
+      reason: 'Encrypted box must not expose plaintext child nickname on disk',
+    );
+
+    // 3. Subsequent encrypted launch reads migrated boxes directly.
+    final reopenedStore = await OfflineStore.open(encryptionKey: aesKey);
+    expect(reopenedStore.children.single.nickname, 'ZuriCipherMarker');
+    expect(reopenedStore.xpFor(child.id), 25);
+    await reopenedStore.close();
+  });
+
+  test('FirestoreSyncApi.pullIntoStore restores remote profiles, progress, and creative state', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+
+    final bridge = _RecordingExtendedWriter()
+      ..remoteProfiles = const [
+        FirestoreRemoteProfile(
+          profileId: 'child-cloud-1',
+          data: {
+            'displayName': 'Baraka',
+            'avatarKey': 'elephant',
+            'ageBand': '6-7',
+            'xp': 140,
+            'coins': 18,
+            'streak': 4,
+            'stars': 9,
+          },
+          progressDocs: {
+            's05.math.lesson.01': {
+              'opType': 'lesson_progress',
+              'lessonId': 's05.math.lesson.01',
+              'status': 'completed',
+              'scorePct': 100,
+              'timeSpentS': 55,
+              'updatedAt': '2026-11-30T12:00:00Z',
+            },
+            's05.math.quiz.01': {
+              'opType': 'quiz_attempt',
+              'quizId': 's05.math.quiz.01',
+              'scorePct': 90,
+              'passed': true,
+              'stars': 3,
+              'updatedAt': '2026-11-30T12:05:00Z',
+            },
+            's05.story.01': {
+              'opType': 'story_read',
+              'storyId': 's05.story.01',
+              'updatedAt': '2026-11-30T12:10:00Z',
+            },
+          },
+          creativeState: {
+            'habitatItems': [
+              {'glyph': '🐘', 'name': 'Tembo', 'x': 0.4, 'y': 0.6},
+            ],
+          },
+        ),
+      ];
+
+    final api = FirestoreSyncApi(
+      uidProvider: () => 'uid-parent-restore',
+      store: store,
+      writer: bridge,
+    );
+    final res = await api.pullIntoStore();
+    expect(res.childrenRestored, 1);
+    expect(res.progressRestored, 3);
+    expect(store.onboardingComplete, isTrue);
+    expect(store.activeChildId, 'child-cloud-1');
+    expect(store.children.single.nickname, 'Baraka');
+    expect(store.xpFor('child-cloud-1'), 140);
+    expect(store.coinsFor('child-cloud-1'), 18);
+    expect(store.hasReadStory('child-cloud-1', 's05.story.01'), isTrue);
+    expect(
+      store.lastQuizAttempt('child-cloud-1', 's05.math.quiz.01')?['passed'],
+      isTrue,
+    );
+    expect(store.getCustomSetting('savanna_habitat_v1'), contains('Tembo'));
+  });
+
+  test('WatotoAiEngine.weaveCustomStory rotates correctIndex across 0, 1, 2', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    final engine = WatotoAiEngine(store: store);
+
+    final seenIndices = <int>{};
+    for (final place in StoryPlace.values) {
+      final story = engine.weaveCustomStory(
+        hero: StoryHero.lion,
+        place: place,
+        theme: StoryTheme.sharing,
+        locale: 'sw',
+      );
+      seenIndices.add(story.correctIndex);
+      expect(story.options[story.correctIndex], place.labelFor('sw'));
+    }
+    expect(seenIndices, containsAll(<int>[0, 1, 2]));
+  });
+
+  testWidgets('ClassroomModeScreen renders localized Swahili UI', (tester) async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    await store.setLocaleCode('sw');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          offlineStoreProvider.overrideWithValue(store),
+          libraryProvider.overrideWith(
+            (_) async => LibraryRepository(const []),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('sw'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ClassroomModeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hali ya Darasani'), findsOneWidget);
+    expect(find.text('Somo Kuu Lililochaguliwa'), findsOneWidget);
+  });
+
+  testWidgets('CreditsScreen renders localized French UI', (tester) async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    await store.setLocaleCode('fr');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [offlineStoreProvider.overrideWithValue(store)],
+        child: const MaterialApp(
+          locale: Locale('fr'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CreditsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Crédits de jeu et limite quotidienne'), findsOneWidget);
+    expect(find.text('Limite quotidienne de jeux gratuits'), findsOneWidget);
   });
 }

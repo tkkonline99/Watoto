@@ -384,6 +384,21 @@ class WatotoAiEngine {
     final h = hero.labelFor(locale);
     final p = place.labelFor(locale);
     final t = theme.labelFor(locale);
+    final targetIdx = (hero.index + place.index + theme.index) % 3;
+
+    List<String> arrangeOptions(String answer, String d1, String d2) {
+      final distractors = <String>[d1, d2];
+      final out = <String>[];
+      var dPos = 0;
+      for (var i = 0; i < 3; i++) {
+        if (i == targetIdx) {
+          out.add(answer);
+        } else {
+          out.add(distractors[dPos++]);
+        }
+      }
+      return out;
+    }
 
     switch (locale) {
       case 'sw':
@@ -397,7 +412,7 @@ class WatotoAiEngine {
             StoryTheme.nature =>
               'Huko kwenye $p, $h alimwagilia miche midogo maji safi ili ikue mirefu.',
             StoryTheme.bravery =>
-              'Huko kwenye $p, $h alovuta pumzi ndefu na kumsaidia ndege mdogo kurudi kwenye kiota.',
+              'Huko kwenye $p, $h alivuta pumzi ndefu na kumsaidia ndege mdogo kurudi kwenye kiota.',
           },
           'Kijiji chote kilishangilia kwa furaha! $h aligundua kuwa $t huleta tabasamu kwa kila mtu.',
         ];
@@ -408,12 +423,8 @@ class WatotoAiEngine {
           theme: theme,
           pages: pages,
           questionPrompt: 'Je, $h alienda wapi kwenye hadithi hii?',
-          options: <String>[
-            p,
-            'Juu ya Mwezi',
-            'Chini ya Bahari',
-          ],
-          correctIndex: 0,
+          options: arrangeOptions(p, 'Juu ya Mwezi', 'Chini ya Bahari'),
+          correctIndex: targetIdx,
           locale: locale,
         );
 
@@ -439,12 +450,8 @@ class WatotoAiEngine {
           theme: theme,
           pages: pages,
           questionPrompt: 'Où $h est-il allé dans cette histoire ?',
-          options: <String>[
-            p,
-            'Sur la Lune',
-            'Sous l’Océan',
-          ],
-          correctIndex: 0,
+          options: arrangeOptions(p, 'Sur la Lune', 'Sous l’Océan'),
+          correctIndex: targetIdx,
           locale: locale,
         );
 
@@ -470,12 +477,12 @@ class WatotoAiEngine {
           theme: theme,
           pages: pages,
           questionPrompt: 'Where did $h go on this adventure?',
-          options: <String>[
+          options: arrangeOptions(
             p,
             'To the icy North Pole',
             'Deep under the ocean',
-          ],
-          correctIndex: 0,
+          ),
+          correctIndex: targetIdx,
           locale: locale,
         );
     }

@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 import '../../core/network/watoto_api.dart';
 import '../../core/offline/offline_store.dart';
 import '../../core/offline/sync_op.dart';
+import '../../domain/models/child_profile.dart';
 
 /// Portable family snapshot for backup / reinstall handoff.
 class FamilyBackup {
@@ -157,8 +158,30 @@ abstract class FirestoreExtendedSyncWriter extends FirestoreSyncWriter {
   });
 }
 
-/// Production [FirestoreSyncWriter] backed by [FirebaseFirestore].
-class SdkFirestoreSyncWriter implements FirestoreExtendedSyncWriter {
+/// Snapshot of a single child profile and its subcollections read from Firestore.
+class FirestoreRemoteProfile {
+  const FirestoreRemoteProfile({
+    required this.profileId,
+    required this.data,
+    this.progressDocs = const <String, Map<String, Object?>>{},
+    this.creativeState,
+  });
+
+  final String profileId;
+  final Map<String, Object?> data;
+  final Map<String, Map<String, Object?>> progressDocs;
+  final Map<String, Object?>? creativeState;
+}
+
+/// Reader seam for pulling remote family profiles and progress on sign-in or
+/// device handoff without requiring a live Firestore emulator in unit tests.
+abstract class FirestoreSyncReader {
+  Future<List<FirestoreRemoteProfile>> fetchRemoteProfiles(String uid);
+}
+
+/// Production [FirestoreSyncWriter] and [FirestoreSyncReader] backed by [FirebaseFirestore].
+class SdkFirestoreSyncWriter
+    implements FirestoreExtendedSyncWriter, FirestoreSyncReader {
   SdkFirestoreSyncWriter({FirebaseFirestore? firestore}) {
     _firestore = firestore;
   }
@@ -253,14 +276,48 @@ class SdkFirestoreSyncWriter implements FirestoreExtendedSyncWriter {
         .collection('profiles')
         .doc(profileId);
     final progressSnap = await profileRef.collection('progress').get();
-    for (final d in progressSnap.docs) {
-      await d.reference.delete();
-    }
     final creativeSnap = await profileRef.collection('creative').get();
-    for (final d in creativeSnap.docs) {
-      await d.reference.delete();
+    final refs = <DocumentReference<Map<String, dynamic>>>[
+      for (final d in progressSnap.docs) d.reference,
+      for (final d in creativeSnap.docs) d.reference,
+      profileRef,
+    ];
+    // Firestore caps each WriteBatch at 500 operations; chunk at 400.
+    for (var i = 0; i < refs.length; i += 400) {
+      final batch = _db.batch();
+      final end = (i + 400 < refs.length) ? i + 400 : refs.length;
+      for (var j = i; j < end; j++) {
+        batch.delete(refs[j]);
+      }
+      await batch.commit();
     }
-    await profileRef.delete();
+  }
+
+  @override
+  Future<List<FirestoreRemoteProfile>> fetchRemoteProfiles(String uid) async {
+    final profilesSnap = await _db
+        .collection('accounts')
+        .doc(uid)
+        .collection('profiles')
+        .get();
+    final out = <FirestoreRemoteProfile>[];
+    for (final doc in profilesSnap.docs) {
+      final progressSnap = await doc.reference.collection('progress').get();
+      final progressMap = <String, Map<String, Object?>>{
+        for (final p in progressSnap.docs) p.id: p.data(),
+      };
+      final creativeDoc =
+          await doc.reference.collection('creative').doc('state').get();
+      out.add(
+        FirestoreRemoteProfile(
+          profileId: doc.id,
+          data: doc.data(),
+          progressDocs: progressMap,
+          creativeState: creativeDoc.data(),
+        ),
+      );
+    }
+    return out;
   }
 }
 
@@ -350,6 +407,127 @@ class FirestoreSyncApi implements SyncApi {
     if (age <= 5) return '3-5';
     if (age <= 7) return '6-7';
     return '8-10';
+  }
+
+  static (int birthYear, AgeBand band) _birthYearFromAgeBand(String rawBand) {
+    final nowYear = DateTime.now().year;
+    return switch (rawBand) {
+      '0-2' => (nowYear - 2, AgeBand.b0_2),
+      '3-5' => (nowYear - 4, AgeBand.b3_5),
+      '6-7' || '6-8' => (nowYear - 7, AgeBand.b6_8),
+      '8-10' || '9-10' => (nowYear - 9, AgeBand.b9_10),
+      _ => (nowYear - 5, AgeBand.b3_5),
+    };
+  }
+
+  static String _isoTimestamp(Object? value) {
+    if (value is Timestamp) return value.toDate().toUtc().toIso8601String();
+    if (value is DateTime) return value.toUtc().toIso8601String();
+    if (value is String && value.isNotEmpty) return value;
+    return DateTime.now().toUtc().toIso8601String();
+  }
+
+  /// Pulls remote Firestore child profiles, mastery progress, XP/coin stats,
+  /// and creative habitat items into [targetStore] using non-destructive merge
+  /// semantics (`max` counters, never overwriting existing local records).
+  Future<BackupRestoreResult> pullIntoStore([OfflineStore? targetStore]) async {
+    final dst = targetStore ?? store;
+    final uid = uidProvider();
+    final reader = _writer is FirestoreSyncReader
+        ? _writer as FirestoreSyncReader
+        : null;
+    if (dst == null || uid == null || uid.isEmpty || reader == null) {
+      return const BackupRestoreResult(
+        childrenRestored: 0,
+        progressRestored: 0,
+      );
+    }
+
+    final remoteProfiles = await reader.fetchRemoteProfiles(uid);
+    if (remoteProfiles.isEmpty) {
+      return const BackupRestoreResult(
+        childrenRestored: 0,
+        progressRestored: 0,
+      );
+    }
+
+    final account = <String, String>{'onboardingComplete': 'true'};
+    final progress = <String, String>{};
+    final stats = <String, int>{};
+
+    for (final remote in remoteProfiles) {
+      final pid = remote.profileId;
+      final nickname = (remote.data['displayName'] as String?)?.trim();
+      final avatarKey = (remote.data['avatarKey'] as String?)?.trim() ?? 'lion';
+      final rawBand = (remote.data['ageBand'] as String?)?.trim() ?? '3-5';
+      final (birthYear, band) = _birthYearFromAgeBand(rawBand);
+      final child = ChildProfile(
+        id: pid,
+        nickname: (nickname == null || nickname.isEmpty) ? 'Learner' : nickname,
+        avatarKey: avatarKey.isEmpty ? 'lion' : avatarKey,
+        birthYear: birthYear,
+        ageBand: band,
+      );
+      account['child:$pid'] = jsonEncode(child.toJson());
+      account.putIfAbsent('activeChildId', () => pid);
+
+      final xp = (remote.data['xp'] as num?)?.toInt();
+      if (xp != null && xp > 0) stats['xp:$pid'] = xp;
+      final coins = (remote.data['coins'] as num?)?.toInt();
+      if (coins != null && coins > 0) stats['coins:$pid'] = coins;
+      final streak = (remote.data['streak'] as num?)?.toInt();
+      if (streak != null && streak > 0) stats['streak:$pid'] = streak;
+      final stars = (remote.data['stars'] as num?)?.toInt();
+      if (stars != null && stars > 0) stats['stars:$pid'] = stars;
+
+      for (final entry in remote.progressDocs.entries) {
+        final itemId = entry.key;
+        final doc = entry.value;
+        final opType = (doc['opType'] as String?) ?? '';
+        final iso = _isoTimestamp(doc['updatedAt']);
+        if (opType == 'quiz_attempt' || doc.containsKey('quizId')) {
+          final quizId = (doc['quizId'] as String?) ?? itemId;
+          progress['quiz:$pid:$quizId'] = jsonEncode({
+            'quizId': quizId,
+            'scorePct': (doc['scorePct'] as num?)?.toInt() ?? 0,
+            'passed': (doc['passed'] as bool?) ?? false,
+            'stars': (doc['stars'] as num?)?.toInt() ?? 0,
+            'attemptedAt': iso,
+          });
+        } else if (opType == 'story_read' || doc.containsKey('storyId')) {
+          final storyId = (doc['storyId'] as String?) ?? itemId;
+          progress['story:$pid:$storyId'] = jsonEncode({
+            'storyId': storyId,
+            'readAt': iso,
+          });
+        } else {
+          final lessonId = (doc['lessonId'] as String?) ?? itemId;
+          progress['lesson:$pid:$lessonId'] = jsonEncode({
+            'lessonId': lessonId,
+            'status': (doc['status'] as String?) ?? 'completed',
+            'scorePct': (doc['scorePct'] as num?)?.toInt() ?? 100,
+            'timeSpentS': (doc['timeSpentS'] as num?)?.toInt() ?? 0,
+            'clientUpdatedAt': iso,
+          });
+        }
+      }
+
+      final creative = remote.creativeState;
+      if (creative != null) {
+        final habitat = creative['habitatItems'];
+        if (habitat is List && habitat.isNotEmpty) {
+          account.putIfAbsent('savanna_habitat_v1', () => jsonEncode(habitat));
+        }
+      }
+    }
+
+    return dst.restoreBackupBundle({
+      'format': 'watoto.backup',
+      'version': OfflineStore.backupFormatVersion,
+      'account': account,
+      'progress': progress,
+      'stats': stats,
+    }, overwrite: false);
   }
 
   @override
