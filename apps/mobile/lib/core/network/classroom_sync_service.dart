@@ -30,36 +30,46 @@ class ClassroomSyncService {
     required String focusSubject,
   }) async {
     final normalized = classCode.trim().toUpperCase();
-    if (normalized.length < 4 || focusSubject.trim().isEmpty) return;
+    final safeFocus = focusSubject.trim();
+    if (normalized.length < 4 || normalized.length > 12 || safeFocus.isEmpty) {
+      return;
+    }
+    final cappedFocus =
+        safeFocus.length > 64 ? safeFocus.substring(0, 64) : safeFocus;
+
+    if (_firebaseReady) {
+      try {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null && !user.isAnonymous) {
+          await FirebaseFirestore.instance
+              .collection('classrooms')
+              .doc(normalized)
+              .set({
+            'classCode': normalized,
+            'focusSubject': cappedFocus,
+            'ownerUid': user.uid,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          return;
+        }
+      } catch (_) {
+        // Fall through to durable offline sync queue.
+      }
+    }
 
     await _store.enqueueCustomSync('classroom_focus', {
       'classCode': normalized,
-      'focusSubject': focusSubject.trim(),
+      'focusSubject': cappedFocus,
     });
-
-    if (!_firebaseReady) return;
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) return;
-      await FirebaseFirestore.instance
-          .collection('classrooms')
-          .doc(normalized)
-          .set({
-        'classCode': normalized,
-        'focusSubject': focusSubject.trim(),
-        'ownerUid': uid,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (_) {
-      // Offline / permission errors stay safely queued in OfflineStore.
-    }
   }
 
   /// Pulls the latest focus subject for [classCode] from Firestore if online,
   /// updating local `classroom_focus_v1` when found. Returns the subject or null.
   Future<String?> pullClassroomFocus(String classCode) async {
     final normalized = classCode.trim().toUpperCase();
-    if (normalized.length < 4 || !_firebaseReady) return null;
+    if (normalized.length < 4 || normalized.length > 12 || !_firebaseReady) {
+      return null;
+    }
     try {
       final snap = await FirebaseFirestore.instance
           .collection('classrooms')
@@ -83,33 +93,39 @@ class ClassroomSyncService {
     List<Map<String, dynamic>>? habitatItems,
     List<Map<String, dynamic>>? galleryItems,
   }) async {
-    if (profileId.trim().isEmpty) return;
-    final payload = <String, dynamic>{'profileId': profileId};
-    if (habitatItems != null) payload['habitatItems'] = habitatItems;
-    if (galleryItems != null) payload['galleryItems'] = galleryItems;
+    final pid = profileId.trim();
+    if (pid.isEmpty) return;
+    final cappedHabitat = habitatItems?.take(60).toList();
+    final cappedGallery = galleryItems?.take(40).toList();
 
-    await _store.enqueueCustomSync('creative_state', payload);
-
-    if (!_firebaseReady) return;
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) return;
-      final cloudData = <String, dynamic>{
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-      if (habitatItems != null) cloudData['habitatItems'] = habitatItems;
-      if (galleryItems != null) cloudData['galleryItems'] = galleryItems;
-      await FirebaseFirestore.instance
-          .collection('accounts')
-          .doc(uid)
-          .collection('profiles')
-          .doc(profileId)
-          .collection('creative')
-          .doc('state')
-          .set(cloudData, SetOptions(merge: true));
-    } catch (_) {
-      // Offline: queued in OfflineStore.
+    if (_firebaseReady) {
+      try {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (uid != null) {
+          final cloudData = <String, dynamic>{
+            'updatedAt': FieldValue.serverTimestamp(),
+          };
+          if (cappedHabitat != null) cloudData['habitatItems'] = cappedHabitat;
+          if (cappedGallery != null) cloudData['galleryItems'] = cappedGallery;
+          await FirebaseFirestore.instance
+              .collection('accounts')
+              .doc(uid)
+              .collection('profiles')
+              .doc(pid)
+              .collection('creative')
+              .doc('state')
+              .set(cloudData, SetOptions(merge: true));
+          return;
+        }
+      } catch (_) {
+        // Fall through to durable offline sync queue.
+      }
     }
+
+    final payload = <String, dynamic>{'profileId': pid};
+    if (cappedHabitat != null) payload['habitatItems'] = cappedHabitat;
+    if (cappedGallery != null) payload['galleryItems'] = cappedGallery;
+    await _store.enqueueCustomSync('creative_state', payload);
   }
 
   /// Pushes a student's non-PII check-in (`nickname`, `completedCount`) to
@@ -121,32 +137,47 @@ class ClassroomSyncService {
     required int completedCount,
   }) async {
     final normalized = classCode.trim().toUpperCase();
-    if (normalized.length < 4 || studentId.trim().isEmpty || nickname.trim().isEmpty) {
+    final sid = studentId.trim();
+    final rawName = nickname.trim();
+    if (normalized.length < 4 ||
+        normalized.length > 12 ||
+        sid.isEmpty ||
+        rawName.isEmpty) {
       return;
     }
+    final safeName =
+        rawName.length > 30 ? rawName.substring(0, 30) : rawName;
+    final safeCount = completedCount < 0 ? 0 : completedCount;
+
+    if (_firebaseReady) {
+      try {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (uid != null) {
+          await FirebaseFirestore.instance
+              .collection('classrooms')
+              .doc(normalized)
+              .collection('roster')
+              .doc(sid)
+              .set({
+            'studentId': sid,
+            'nickname': safeName,
+            'completedCount': safeCount,
+            'accountUid': uid,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          return;
+        }
+      } catch (_) {
+        // Fall through to durable offline sync queue.
+      }
+    }
+
     await _store.enqueueCustomSync('classroom_roster_checkin', {
       'classCode': normalized,
-      'studentId': studentId,
-      'nickname': nickname.trim(),
-      'completedCount': completedCount,
+      'studentId': sid,
+      'nickname': safeName,
+      'completedCount': safeCount,
     });
-    if (!_firebaseReady) return;
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) return;
-      await FirebaseFirestore.instance
-          .collection('classrooms')
-          .doc(normalized)
-          .collection('roster')
-          .doc(studentId)
-          .set({
-        'studentId': studentId,
-        'nickname': nickname.trim(),
-        'completedCount': completedCount,
-        'accountUid': uid,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (_) {}
   }
 
   /// Fetches remote student check-ins for [classCode] when online.

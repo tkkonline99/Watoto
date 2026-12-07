@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/analytics/analytics.dart';
 import '../../core/audio/narration.dart';
 import '../../core/audio/sound_effects.dart';
 import '../../core/offline/offline_providers.dart';
@@ -14,6 +15,7 @@ import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../core/widgets/stages/question_scaffold.dart';
 import '../../core/widgets/stages/stage_scenes.dart';
+import '../../domain/rules/stars.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'content_i18n.dart';
 import 'content_lexicon.dart';
@@ -36,6 +38,7 @@ class QuizView extends ConsumerStatefulWidget {
 class QuizViewState extends ConsumerState<QuizView> {
   int _q = 0;
   bool _wrongThisQ = false;
+  bool _answeredThisQ = false;
   int _firstTryCorrect = 0;
   int _retries = 0;
   String? _feedback;
@@ -46,6 +49,8 @@ class QuizViewState extends ConsumerState<QuizView> {
   bool _hintShown = false;
   final _answers = <Map<String, dynamic>>[];
   final _elapsed = Stopwatch()..start();
+  late final AnalyticsService _analytics;
+  late final NarrationController _narration;
 
   /// The questions actually played, already localized.
   ///
@@ -60,6 +65,7 @@ class QuizViewState extends ConsumerState<QuizView> {
   /// only localizes what the quiz already asks (see quiz_review.dart).
   List<LibQuestion>? _questionsCache;
   List<int> _origQuestionIndices = const [];
+  List<List<int>> _canonicalOptionIndices = const [];
 
   List<LibQuestion> get _questions {
     final cached = _questionsCache;
@@ -84,32 +90,64 @@ class QuizViewState extends ConsumerState<QuizView> {
     final order = List<int>.generate(built.length, (i) => i);
     order.shuffle(math.Random(_runSeed));
     _origQuestionIndices = order;
-    return [
-      for (final origIdx in order)
-        _shuffleOptions(
-          proceduralizeQuestion(
-            built[origIdx],
-            seed: _runSeed ^ (origIdx + 17),
-            lang: lang,
-          ),
-          _runSeed ^ (origIdx + 1),
-        ),
-    ];
+    final canonicalMaps = <List<int>>[];
+    final out = <LibQuestion>[];
+    for (final origIdx in order) {
+      final origQ = built[origIdx];
+      final procQ = proceduralizeQuestion(
+        origQ,
+        seed: _runSeed ^ (origIdx + 17),
+        lang: lang,
+      );
+      final (shuffledQ, optOrder) = _shuffleOptionsWithOrder(
+        procQ,
+        _runSeed ^ (origIdx + 1),
+      );
+      if (identical(procQ, origQ)) {
+        canonicalMaps.add(optOrder);
+      } else {
+        // Procedural variant rewrote option values: map displayed answer index
+        // back to the authored question's canonical answer index for server sync.
+        final wrongOrig = [
+          for (var i = 0; i < origQ.options.length; i++)
+            if (i != origQ.answer) i,
+        ];
+        var wCursor = 0;
+        canonicalMaps.add([
+          for (var disp = 0; disp < shuffledQ.options.length; disp++)
+            if (disp == shuffledQ.answer)
+              origQ.answer
+            else if (wrongOrig.isNotEmpty)
+              wrongOrig[(wCursor++) % wrongOrig.length]
+            else
+              0,
+        ]);
+      }
+      out.add(shuffledQ);
+    }
+    _canonicalOptionIndices = canonicalMaps;
+    return out;
   }
 
-  static LibQuestion _shuffleOptions(LibQuestion q, int seed) {
+  static (LibQuestion, List<int>) _shuffleOptionsWithOrder(
+    LibQuestion q,
+    int seed,
+  ) {
+    final identity = List<int>.generate(q.options.length, (i) => i);
     if (q.options.length < 2 || q.answer < 0 || q.answer >= q.options.length) {
-      return q;
+      return (q, identity);
     }
-    final optOrder = List<int>.generate(q.options.length, (i) => i);
-    optOrder.shuffle(math.Random(seed));
-    return LibQuestion(
-      prompt: q.prompt,
-      options: [for (final i in optOrder) q.options[i]],
-      answer: optOrder.indexOf(q.answer),
-      correctFeedback: q.correctFeedback,
-      retryFeedback: q.retryFeedback,
-      visual: q.visual,
+    final optOrder = List<int>.from(identity)..shuffle(math.Random(seed));
+    return (
+      LibQuestion(
+        prompt: q.prompt,
+        options: [for (final i in optOrder) q.options[i]],
+        answer: optOrder.indexOf(q.answer),
+        correctFeedback: q.correctFeedback,
+        retryFeedback: q.retryFeedback,
+        visual: q.visual,
+      ),
+      optOrder,
     );
   }
 
@@ -119,12 +157,29 @@ class QuizViewState extends ConsumerState<QuizView> {
   @override
   void initState() {
     super.initState();
+    _analytics = ref.read(analyticsProvider);
+    _narration = ref.read(narrationProvider.notifier);
+    _analytics.log(AnalyticsEvents.activityStart, {
+      'stage': widget.item.stage,
+      'type': widget.item.type.name,
+      'steps': widget.item.questions.length,
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _speakPrompt());
   }
 
   @override
   void dispose() {
     _advance?.cancel();
+    unawaited(_narration.stop());
+    if (!_done) {
+      _analytics.log(AnalyticsEvents.activityAbandon, {
+        'stage': widget.item.stage,
+        'type': widget.item.type.name,
+        'atStep': _q,
+        'ofSteps': widget.item.questions.length,
+        'secondsIn': _elapsed.elapsed.inSeconds,
+      });
+    }
     super.dispose();
   }
 
@@ -171,16 +226,23 @@ class QuizViewState extends ConsumerState<QuizView> {
   }
 
   void _pick(int index) {
+    if (_done || _answeredThisQ) return;
     final question = _questions[_q];
     final lang = ref.read(localeProvider).languageCode;
     final l10n = AppLocalizations.of(context);
     if (index == question.answer) {
+      _answeredThisQ = true;
       final origQ = _origQuestionIndices.length > _q
           ? _origQuestionIndices[_q]
           : _q;
+      final canonicalIdx = (_canonicalOptionIndices.length > _q &&
+              index >= 0 &&
+              index < _canonicalOptionIndices[_q].length)
+          ? _canonicalOptionIndices[_q][index]
+          : index;
       _answers.add({
         'questionId': '${widget.item.id}.q$origQ',
-        'selectedIndex': index,
+        'selectedIndex': canonicalIdx,
       });
       if (!_wrongThisQ) _firstTryCorrect++;
       final praise = _wrongThisQ ? l10n.quizNiceTry : question.correctFeedback;
@@ -218,11 +280,12 @@ class QuizViewState extends ConsumerState<QuizView> {
   }
 
   void _next() {
-    if (!mounted) return;
+    if (!mounted || _done) return;
     if (_q < _questions.length - 1) {
       setState(() {
         _q++;
         _wrongThisQ = false;
+        _answeredThisQ = false;
         _feedback = null;
         _hintHideIndex = null;
         _hintShown = false;
@@ -233,9 +296,8 @@ class QuizViewState extends ConsumerState<QuizView> {
       final total = _questions.length;
       final scorePct = total == 0
           ? 0
-          : ((_firstTryCorrect / total) * 100).round();
-      // starsFromScorePct is applied inside LearningService; mirror for UI.
-      final stars = scorePct >= 100 ? 3 : (scorePct >= 67 ? 2 : (scorePct >= 40 ? 1 : 0));
+          : ((_firstTryCorrect / total) * 100).round().clamp(0, 100);
+      final stars = starsFromScorePct(scorePct);
       setState(() {
         _done = true;
         _stars = stars;

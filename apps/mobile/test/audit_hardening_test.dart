@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:watoto_mobile/core/ai/watoto_ai_engine.dart';
 import 'package:watoto_mobile/core/audio/sound_effects.dart';
+import 'package:watoto_mobile/core/audio/voice_pack_service.dart';
 import 'package:watoto_mobile/core/offline/offline_providers.dart';
 import 'package:watoto_mobile/core/offline/store_error.dart';
 import 'package:watoto_mobile/core/offline/sync_op.dart';
@@ -16,6 +17,7 @@ import 'package:watoto_mobile/domain/models/consent.dart';
 import 'package:watoto_mobile/domain/rules/review.dart';
 import 'package:watoto_mobile/features/ai/ask_kibo_sheet.dart';
 import 'package:watoto_mobile/features/auth/credits_screen.dart';
+import 'package:watoto_mobile/features/auth/entitlements.dart';
 import 'package:watoto_mobile/features/auth/iap_bridge.dart';
 import 'package:watoto_mobile/features/gamification/word_of_the_day.dart';
 import 'package:watoto_mobile/features/library/library_models.dart';
@@ -607,4 +609,114 @@ void main() {
     expect(find.text('Crédits de jeu et limite quotidienne'), findsOneWidget);
     expect(find.text('Limite quotidienne de jeux gratuits'), findsOneWidget);
   });
+
+  test('backup export and restore strip entitlement and playCredits tampering', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    await store.setLocalPremium(
+      true,
+      expiry: DateTime.now().toUtc().add(const Duration(days: 365)),
+    );
+    await store.addPlayCredits(50);
+
+    final exported = store.exportBackupBundle();
+    final exportedAccount = (exported['account'] as Map).cast<String, dynamic>();
+    final exportedStats = (exported['stats'] as Map).cast<String, dynamic>();
+    expect(exportedAccount.containsKey('plan'), isFalse);
+    expect(exportedAccount.containsKey('entitlementExpiry'), isFalse);
+    expect(exportedAccount.containsKey('hadPremium'), isFalse);
+    expect(exportedStats.containsKey('playCredits'), isFalse);
+
+    final fresh = await OfflineStore.open(inMemory: true);
+    addTearDown(fresh.close);
+    await fresh.restoreBackupBundle({
+      'format': 'watoto.backup',
+      'version': OfflineStore.backupFormatVersion,
+      'account': {
+        'plan': 'premium',
+        'entitlementExpiry': '2099-01-01T00:00:00Z',
+        'hadPremium': 'true',
+      },
+      'stats': {'playCredits': 9999},
+    });
+    expect(fresh.entitlementRaw.isPremium, isFalse);
+    expect(fresh.playCredits, 0);
+  });
+
+  test('EntitlementService binds accountTokenProvider and omits hardcoded SKU on restore', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+
+    String? seenBuyToken;
+    String? seenRestoreToken;
+    String? seenVerifierProduct;
+    final bridge = _StubStoreBridge(
+      onBuy: (pid, tok) => seenBuyToken = tok,
+      onRestore: (tok) => seenRestoreToken = tok,
+    );
+    final svc = EntitlementService(
+      store,
+      bridge: bridge,
+      accountTokenProvider: () => 'firebase-parent-uid-77',
+      verifier: ({
+        required platform,
+        required productId,
+        required receipt,
+        required accountToken,
+      }) async {
+        seenVerifierProduct = productId;
+        return (
+          valid: true,
+          expiry: DateTime.now().toUtc().add(const Duration(days: 365)),
+        );
+      },
+    );
+
+    await svc.subscribe(premiumAnnualId);
+    expect(seenBuyToken, 'firebase-parent-uid-77');
+    expect(seenVerifierProduct, premiumAnnualId);
+
+    await svc.clearPremium();
+    final restored = await svc.restore();
+    expect(seenRestoreToken, 'firebase-parent-uid-77');
+    expect(seenVerifierProduct, '');
+    expect(restored.isPremium, isTrue);
+  });
+
+  test('VoicePackService.resolveDownloadedClip rejects path traversal audioKeys', () async {
+    final store = await OfflineStore.open(inMemory: true);
+    addTearDown(store.close);
+    final svc = VoicePackService(
+      store: store,
+      baseDirProvider: () async => tempDir,
+    );
+    addTearDown(svc.dispose);
+    svc.registerInstalledClips('en', tempDir, const ['s01.math.01']);
+    expect(svc.resolveDownloadedClip('en', '../../etc/passwd'), isNull);
+    expect(svc.resolveDownloadedClip('../en', 's01.math.01'), isNull);
+  });
+}
+
+class _StubStoreBridge implements PurchaseBridge {
+  _StubStoreBridge({required this.onBuy, required this.onRestore});
+
+  final void Function(String productId, String accountToken) onBuy;
+  final void Function(String accountToken) onRestore;
+
+  @override
+  Future<({String platform, String receipt})> buy(
+    String productId,
+    String accountToken,
+  ) async {
+    onBuy(productId, accountToken);
+    return (platform: 'ios', receipt: 'jws-$productId');
+  }
+
+  @override
+  Future<({String platform, String receipt})?> restore(
+    String accountToken,
+  ) async {
+    onRestore(accountToken);
+    return (platform: 'ios', receipt: 'jws-annual-restore');
+  }
 }

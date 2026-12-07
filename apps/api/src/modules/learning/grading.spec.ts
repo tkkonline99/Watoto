@@ -62,4 +62,25 @@ describe('gradeQuiz (server-authoritative, mirrors client QuizBody.grade)', () =
   it('empty quiz grades to 0 without dividing by zero', () => {
     expect(gradeQuiz([], [], 70).scorePct).toBe(0);
   });
+
+  it('deduplicates repeated answers for the same questionId or alias (blocks score inflation)', () => {
+    const withAliases: QuestionForGrading[] = [
+      { ...q('uuid-q1', 0), aliases: ['s04.math.quiz.01.q0'] },
+      { ...q('uuid-q2', 1), aliases: ['s04.math.quiz.01.q1'] },
+      { ...q('uuid-q3', 2), aliases: ['s04.math.quiz.01.q2'] },
+    ];
+    const grade = gradeQuiz(
+      withAliases,
+      [
+        { questionId: 'uuid-q1', selectedIndex: 0 },
+        { questionId: 'uuid-q1', selectedIndex: 0 },
+        { questionId: 's04.math.quiz.01.q0', selectedIndex: 0 },
+        { questionId: 's04.math.quiz.01.q1', selectedIndex: -1 },
+      ],
+      70,
+    );
+    expect(grade.correct).toBe(1);
+    expect(grade.scorePct).toBe(33);
+    expect(grade.passed).toBe(false);
+  });
 });

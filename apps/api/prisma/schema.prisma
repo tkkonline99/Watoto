@@ -152,8 +152,7 @@ model Lesson {
   body       Json          @default("{}")
   sort       Int           @default(0)
 
-  unit     Unit             @relation(fields: [unitId], references: [id])
-  progress LessonProgress[]
+  unit Unit @relation(fields: [unitId], references: [id])
 
   @@unique([unitId, slug])
   @@index([unitId, status, sort])
@@ -163,7 +162,7 @@ model Lesson {
 model LessonProgress {
   id              String         @id @default(uuid()) @db.Uuid
   childId         String         @map("child_id") @db.Uuid
-  lessonId        String         @map("lesson_id") @db.Uuid
+  lessonId        String         @map("lesson_id")
   status          ProgressStatus @default(not_started)
   scorePct        Int?           @map("score_pct") @db.SmallInt
   timeSpentS      Int            @default(0) @map("time_spent_s")
@@ -171,8 +170,7 @@ model LessonProgress {
   clientUpdatedAt DateTime       @map("client_updated_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  child  ChildProfile @relation(fields: [childId], references: [id])
-  lesson Lesson       @relation(fields: [lessonId], references: [id])
+  child ChildProfile @relation(fields: [childId], references: [id])
 
   @@unique([childId, lessonId])
   @@index([childId, status])
@@ -228,7 +226,7 @@ model QuizAttempt {
 model StoryRead {
   id         String   @id @default(uuid()) @db.Uuid
   childId    String   @map("child_id") @db.Uuid
-  storyId    String   @map("story_id") @db.Uuid
+  storyId    String   @map("story_id")
   readAt     DateTime @map("read_at")
   clientOpId String   @unique @map("client_op_id") @db.Uuid
 
@@ -240,11 +238,19 @@ model StoryRead {
 
 model SyncOp {
   clientOpId String   @id @map("client_op_id") @db.Uuid
-  childId    String   @map("child_id") @db.Uuid
+  childId    String?  @map("child_id") @db.Uuid
   opType     String   @map("op_type")
   payload    Json
   deviceId   String   @map("device_id")
   appliedAt  DateTime @default(now()) @map("applied_at")
 
   @@map("sync_ops")
+}
+
+model AccountBackup {
+  accountUid String   @id @map("account_uid")
+  payload    Json
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("account_backups")
 }

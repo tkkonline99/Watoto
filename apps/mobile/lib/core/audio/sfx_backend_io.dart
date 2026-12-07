@@ -11,6 +11,7 @@ class SfxBackend {
   final List<AudioPlayer> _sfxPool = [];
   int _nextSfx = 0;
   AudioPlayer? _voPlayer;
+  Completer<void>? _voCompleter;
 
   AudioPlayer _acquireSfxPlayer() {
     if (_sfxPool.length < _poolSize) {
@@ -29,18 +30,44 @@ class SfxBackend {
     await player.play(AssetSource(asset), volume: volume);
   }
 
-  Future<void> playFile(String filePath, double volume) async {
+  Future<void> playVoAsset(String asset, double volume) =>
+      _playVoSource(AssetSource(asset), volume);
+
+  Future<void> playFile(String filePath, double volume) =>
+      _playVoSource(DeviceFileSource(filePath), volume);
+
+  Future<void> _playVoSource(Source source, double volume) async {
+    final prev = _voCompleter;
+    if (prev != null && !prev.isCompleted) {
+      prev.complete();
+    }
+    final completer = Completer<void>();
+    _voCompleter = completer;
     final player = _voPlayer ??= AudioPlayer();
     await player.stop();
-    final done = player.onPlayerComplete.first;
-    await player.play(DeviceFileSource(filePath), volume: volume);
-    await Future.any<void>([
-      done,
-      Future<void>.delayed(const Duration(seconds: 12)),
-    ]);
+    final sub = player.onPlayerComplete.listen((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    try {
+      await player.play(source, volume: volume);
+      await Future.any<void>([
+        completer.future,
+        Future<void>.delayed(const Duration(seconds: 12)),
+      ]);
+    } finally {
+      await sub.cancel();
+      if (identical(_voCompleter, completer)) {
+        _voCompleter = null;
+      }
+    }
   }
 
   Future<void> stop() async {
+    final active = _voCompleter;
+    _voCompleter = null;
+    if (active != null && !active.isCompleted) {
+      active.complete();
+    }
     await _voPlayer?.stop();
     for (final p in _sfxPool) {
       await p.stop();

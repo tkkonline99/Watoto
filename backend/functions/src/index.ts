@@ -14,6 +14,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp, QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { uidToAppAccountToken } from "./payments";
 
 initializeApp();
 const db = getFirestore();
@@ -22,10 +23,41 @@ export const GRACE_DAYS = 14;               // soft-delete grace before hard pur
 export const POLICY_VERSION = "2026-06-01"; // aligned with publish_config.dart consentPolicyVersionLabel
 export const ASK_KIBO_DAILY_LIMIT = 60;     // per-account daily quota for cloud AI responses
 
-function requireAuth(req: { auth?: { uid?: string } }): string {
+function requireAuth(req: { auth?: { uid?: string; token?: Record<string, unknown> } }): string {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in as the account holder.");
   return uid;
+}
+
+function isAnonymousAuth(req: { auth?: { token?: Record<string, unknown> } }): boolean {
+  const fbClaim = req.auth?.token?.firebase as { sign_in_provider?: string } | undefined;
+  return fbClaim?.sign_in_provider === "anonymous";
+}
+
+export function assertClassroomWriteAllowed(
+  existingOwnerUid: string | undefined,
+  callerUid: string,
+  isAnonymous: boolean,
+): void {
+  if (isAnonymous) {
+    throw new HttpsError("permission-denied", "Anonymous sessions cannot create or manage classrooms.");
+  }
+  if (existingOwnerUid && existingOwnerUid !== callerUid) {
+    throw new HttpsError("permission-denied", "Only the classroom owner may update this classroom.");
+  }
+}
+
+export function assertRosterWriteAllowed(
+  classroomExists: boolean,
+  existingAccountUid: string | undefined,
+  callerUid: string,
+): void {
+  if (!classroomExists) {
+    throw new HttpsError("not-found", "Classroom not found.");
+  }
+  if (existingAccountUid && existingAccountUid !== callerUid) {
+    throw new HttpsError("permission-denied", "Roster entry belongs to a different account.");
+  }
 }
 
 /**
@@ -130,12 +162,29 @@ export const hardDeleteExpiredAccounts = onSchedule("every 24 hours", async () =
   const auth = getAuth();
   for (const doc of due.docs) {
     const uid = doc.id;
-    const [ownedRooms, rosterEntries] = await Promise.all([
+    const tokenUuid = uidToAppAccountToken(uid).toLowerCase();
+    const [ownedRooms, rosterEntries, aiQuotasSnap, claimsSnap, webhooksSnap, tokensSnap] = await Promise.all([
       db.collection("classrooms").where("ownerUid", "==", uid).get(),
       db.collectionGroup("roster").where("accountUid", "==", uid).get(),
+      db.collection("aiQuotas").where("uid", "==", uid).get(),
+      db.collection("purchaseClaims").where("uid", "==", uid).get(),
+      db.collection("webhookEvents").where("uid", "==", uid).get(),
+      db.collection("appAccountTokens").where("uid", "==", uid).get(),
     ]);
-    for (const entry of rosterEntries.docs) {
-      await entry.ref.delete();
+    const auxRefs = [
+      ...rosterEntries.docs.map((d) => d.ref),
+      ...aiQuotasSnap.docs.map((d) => d.ref),
+      ...claimsSnap.docs.map((d) => d.ref),
+      ...webhooksSnap.docs.map((d) => d.ref),
+      ...tokensSnap.docs.map((d) => d.ref),
+      db.collection("appAccountTokens").doc(tokenUuid),
+    ];
+    for (let i = 0; i < auxRefs.length; i += 400) {
+      const batch = db.batch();
+      for (const ref of auxRefs.slice(i, i + 400)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
     }
     for (const room of ownedRooms.docs) {
       await db.recursiveDelete(room.ref);
@@ -282,6 +331,8 @@ export const askKibo = onRequest({ cors: true, maxInstances: 10 }, async (req, r
  */
 export const upsertClassroomFocus = onCall({ maxInstances: 20 }, async (req) => {
   const uid = requireAuth(req);
+  const anon = isAnonymousAuth(req);
+  assertClassroomWriteAllowed(undefined, uid, anon);
   const classCode = String(req.data?.classCode ?? "").trim().toUpperCase();
   const focusSubject = String(req.data?.focusSubject ?? "").trim().slice(0, 64);
   if (!/^[A-Z0-9]{4,12}$/.test(classCode)) {
@@ -290,15 +341,22 @@ export const upsertClassroomFocus = onCall({ maxInstances: 20 }, async (req) => 
   if (!focusSubject) {
     throw new HttpsError("invalid-argument", "focusSubject is required.");
   }
-  await db.collection("classrooms").doc(classCode).set(
-    {
-      classCode,
-      focusSubject,
-      ownerUid: uid,
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
+  const roomRef = db.collection("classrooms").doc(classCode);
+  await db.runTransaction(async (t) => {
+    const existing = await t.get(roomRef);
+    const existingOwner = existing.exists ? (existing.data()?.ownerUid as string | undefined) : undefined;
+    assertClassroomWriteAllowed(existingOwner, uid, anon);
+    t.set(
+      roomRef,
+      {
+        classCode,
+        focusSubject,
+        ownerUid: uid,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  });
   return { ok: true, classCode, focusSubject };
 });
 
@@ -365,12 +423,16 @@ export const submitClassroomRosterEntry = onCall({ maxInstances: 20 }, async (re
   if (!/^[A-Z0-9]{4,12}$/.test(classCode) || !studentId || !nickname) {
     throw new HttpsError("invalid-argument", "classCode, studentId, and nickname are required.");
   }
-  await db
-    .collection("classrooms")
-    .doc(classCode)
-    .collection("roster")
-    .doc(studentId)
-    .set(
+  const roomRef = db.collection("classrooms").doc(classCode);
+  const entryRef = roomRef.collection("roster").doc(studentId);
+  await db.runTransaction(async (t) => {
+    const [roomSnap, entrySnap] = await Promise.all([t.get(roomRef), t.get(entryRef)]);
+    const existingAccountUid = entrySnap.exists
+      ? (entrySnap.data()?.accountUid as string | undefined)
+      : undefined;
+    assertRosterWriteAllowed(roomSnap.exists, existingAccountUid, uid);
+    t.set(
+      entryRef,
       {
         studentId,
         nickname,
@@ -380,6 +442,7 @@ export const submitClassroomRosterEntry = onCall({ maxInstances: 20 }, async (re
       },
       { merge: true },
     );
+  });
   return { ok: true, classCode, studentId };
 });
 

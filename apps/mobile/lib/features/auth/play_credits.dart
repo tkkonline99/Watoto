@@ -11,9 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/analytics/analytics.dart';
 import '../../core/offline/offline_providers.dart';
-import '../../firebase_options.dart';
+import '../../firebase/firebase_bootstrap.dart';
 import 'auth_service.dart';
 import 'entitlements.dart';
+import 'iap_bridge.dart';
 
 final creditPurchaseBridgeProvider = Provider<PurchaseBridge>(
   (ref) => productionAwarePurchaseBridge(),
@@ -126,24 +127,33 @@ class PlayCreditsNotifier extends Notifier<PlayCreditsState> {
 
     try {
       final purchase = await bridge.buy(pack.id, accountToken);
-      if (purchase.platform != 'sandbox' && DefaultFirebaseOptions.isConfigured) {
+      var creditsToGrant = pack.credits;
+      if (purchase.platform == 'sandbox') {
+        if (!sandboxIapEnabled) return false;
+      } else if (isFirebaseInitialized) {
         final callable = FirebaseFunctions.instance.httpsCallable('verifyPurchase');
         final res = await callable.call<dynamic>({
-          'platform': purchase.platform,
+          'platform': normalizeStorePlatform(purchase.platform),
           'productId': pack.id,
           'receipt': purchase.receipt,
           'accountToken': accountToken,
         });
-        final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
+        final data = res.data is Map
+            ? Map<String, dynamic>.from(res.data as Map)
+            : const <String, dynamic>{};
         if (data['ok'] != true) return false;
-      } else if (purchase.platform == 'sandbox' && !sandboxIapEnabled) {
+        creditsToGrant =
+            (data['creditsGranted'] as num?)?.toInt() ?? pack.credits;
+        if (creditsToGrant <= 0) return false;
+      } else if (!sandboxIapEnabled) {
+        // Release builds must never grant store credits without server verification.
         return false;
       }
-      await store.addPlayCredits(pack.credits);
+      await store.addPlayCredits(creditsToGrant);
       state = _snapshot(store);
       analytics.log(AnalyticsEvents.purchaseSuccess, {
         'product': pack.id,
-        'credits': pack.credits,
+        'credits': creditsToGrant,
       });
       return true;
     } catch (_) {

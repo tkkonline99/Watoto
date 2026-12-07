@@ -27,7 +27,7 @@ class AvatarShopScreen extends ConsumerWidget {
         title: Text(l10n.avatarShop),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
         actions: [
           Padding(

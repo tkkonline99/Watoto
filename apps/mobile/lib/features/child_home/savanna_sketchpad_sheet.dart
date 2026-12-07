@@ -51,6 +51,19 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
   Color _selectedColor = _palette.first;
   int _stencilIndex = 0;
   bool _celebrated = false;
+  late final NarrationController _narration;
+
+  @override
+  void initState() {
+    super.initState();
+    _narration = ref.read(narrationProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
+  }
 
   void _startStroke(Offset localPosition) {
     setState(() {
@@ -103,6 +116,20 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
   @override
   Widget build(BuildContext context) {
     final stencil = _stencils[_stencilIndex];
+    final lang = ref.watch(localeProvider).languageCode;
+    final sheetTitle = switch (lang) {
+      'sw' => 'Kibao cha Kuchora cha Savana',
+      'fr' => 'Ardoise de la Savane',
+      _ => 'Savanna Sketchpad',
+    };
+    final stencilLabel = switch ((lang, stencil.isEmpty)) {
+      ('sw', true) => 'Kiolezo: Huru',
+      ('sw', false) => 'Kiolezo: $stencil',
+      ('fr', true) => 'Pochoir : Libre',
+      ('fr', false) => 'Pochoir : $stencil',
+      (_, true) => 'Stencil: Free',
+      (_, false) => 'Stencil: $stencil',
+    };
     return SafeArea(
       child: Padding(
         key: const ValueKey('savanna-sketchpad-sheet'),
@@ -114,10 +141,10 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
               children: [
                 const Text('🎨', style: TextStyle(fontSize: 24)),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Savanna Sketchpad',
-                    style: TextStyle(
+                    sheetTitle,
+                    style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       color: WatotoColors.deep,
@@ -128,12 +155,14 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
                   key: const ValueKey('sketch-stencil-next'),
                   onPressed: _cycleStencil,
                   icon: const Icon(Icons.abc_rounded, size: 20),
-                  label: Text(
-                    stencil.isEmpty ? 'Stencil: Free' : 'Stencil: $stencil',
-                  ),
+                  label: Text(stencilLabel),
                 ),
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: switch (lang) {
+                    'sw' => 'Funga',
+                    'fr' => 'Fermer',
+                    _ => 'Close',
+                  },
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded),
                 ),
@@ -199,10 +228,14 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
                       alignment: Alignment.bottomRight,
                       padding: const EdgeInsets.all(10),
                       child: _celebrated
-                          ? const Text(
-                              '🌟 Masterpiece! 🌟',
-                              key: ValueKey('sketchpad-masterpiece-badge'),
-                              style: TextStyle(
+                          ? Text(
+                              switch (lang) {
+                                'sw' => '🌟 Kazi Bora! 🌟',
+                                'fr' => '🌟 Chef-d’œuvre ! 🌟',
+                                _ => '🌟 Masterpiece! 🌟',
+                              },
+                              key: const ValueKey('sketchpad-masterpiece-badge'),
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 color: WatotoColors.mango,
                               ),
@@ -220,14 +253,26 @@ class _SavannaSketchpadSheetState extends ConsumerState<SavannaSketchpadSheet> {
                   key: const ValueKey('sketchpad-clear'),
                   onPressed: _clearCanvas,
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Clear'),
+                  label: Text(
+                    switch (lang) {
+                      'sw' => 'Futa',
+                      'fr' => 'Effacer',
+                      _ => 'Clear',
+                    },
+                  ),
                 ),
                 const Spacer(),
                 FilledButton.icon(
                   key: const ValueKey('sketchpad-celebrate'),
                   onPressed: _celebrateArtwork,
                   icon: const Icon(Icons.auto_awesome_rounded),
-                  label: const Text('Show Kibo! 🎉'),
+                  label: Text(
+                    switch (lang) {
+                      'sw' => 'Mwonyeshe Kibo! 🎉',
+                      'fr' => 'Montrer à Kibo ! 🎉',
+                      _ => 'Show Kibo! 🎉',
+                    },
+                  ),
                 ),
               ],
             ),

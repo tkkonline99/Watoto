@@ -4,6 +4,7 @@ import Security
 import Speech
 import StoreKit
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -12,11 +13,27 @@ import UIKit
   private var speechTask: SFSpeechRecognitionTask?
   private var pendingSpeechResult: FlutterResult?
   private var lastTranscript: String?
+  private var transactionUpdatesTask: Task<Void, Never>?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
+    if #available(iOS 15.0, *) {
+      transactionUpdatesTask = Task.detached(priority: .background) {
+        for await verification in Transaction.updates {
+          if case .verified(let transaction) = verification {
+            await transaction.finish()
+          }
+        }
+      }
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  deinit {
+    transactionUpdatesTask?.cancel()
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -113,6 +130,7 @@ import UIKit
   }
 
   @available(iOS 15.0, *)
+  @MainActor
   private static func handleStoreKitCall(
     call: FlutterMethodCall,
     result: @escaping FlutterResult
@@ -159,14 +177,30 @@ import UIKit
     case "restore":
       do {
         try await AppStore.sync()
+        var fallbackJws: String?
+        let now = Date()
         for await entitlement in Transaction.currentEntitlements {
-          if case .verified(_) = entitlement {
-            result([
-              "platform": "ios",
-              "receipt": entitlement.jwsRepresentation,
-            ])
-            return
+          if case .verified(let tx) = entitlement {
+            if tx.revocationDate != nil { continue }
+            if let exp = tx.expirationDate, exp <= now { continue }
+            if tx.productType == .autoRenewable || tx.productID.hasPrefix("watoto.premium.") {
+              result([
+                "platform": "ios",
+                "receipt": entitlement.jwsRepresentation,
+              ])
+              return
+            }
+            if fallbackJws == nil {
+              fallbackJws = entitlement.jwsRepresentation
+            }
           }
+        }
+        if let jws = fallbackJws {
+          result([
+            "platform": "ios",
+            "receipt": jws,
+          ])
+          return
         }
         result(nil)
       } catch {
@@ -178,10 +212,20 @@ import UIKit
     }
   }
 
+  private static func resolveSpeechLocaleIdentifier(_ lang: String) -> String {
+    switch lang.lowercased() {
+    case "en": return "en-US"
+    case "fr": return "fr-FR"
+    case "sw": return "sw-KE"
+    default: return lang
+    }
+  }
+
   private func startSpeechListenOnce(lang: String, result: @escaping FlutterResult) {
     stopSpeechRecognition()
     pendingSpeechResult = result
     lastTranscript = nil
+    let localeId = Self.resolveSpeechLocaleIdentifier(lang)
 
     SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
       DispatchQueue.main.async {
@@ -189,7 +233,9 @@ import UIKit
           self?.finishSpeech(with: nil)
           return
         }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)),
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId))
+          ?? SFSpeechRecognizer(locale: Locale(identifier: lang))
+        guard let recognizer = recognizer,
               recognizer.isAvailable,
               recognizer.supportsOnDeviceRecognition else {
           self.finishSpeech(with: nil)

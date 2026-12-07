@@ -156,7 +156,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.passwordResetSuccess)),
       );
-      context.go('/account');
+      _exit();
     } catch (e) {
       setState(() {
         _error = storeErrorText(l10n, e, fallback: l10n.passwordResetFailed);
@@ -164,6 +164,15 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _exit() {
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    final authed = ref.read(sessionProvider).authenticated;
+    context.go(authed ? '/account' : '/login');
   }
 
   @override
@@ -175,7 +184,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     return SavannaScaffold(
       topRight: IconButton(
         icon: const Icon(Icons.close, color: WatotoColors.deep),
-        onPressed: () => context.go('/account'),
+        onPressed: _exit,
       ),
       child: Center(
         child: SingleChildScrollView(

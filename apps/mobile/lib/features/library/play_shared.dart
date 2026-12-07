@@ -185,7 +185,7 @@ PreferredSizeWidget playAppBar(
       backgroundColor: Colors.transparent,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_rounded, color: WatotoColors.deep),
-        onPressed: () => context.pop(),
+        onPressed: () => context.canPop() ? context.pop() : context.go('/'),
       ),
       title: Text(
         title,

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/audio/sound_effects.dart';
+import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../core/widgets/confetti_burst.dart';
 import '../../core/widgets/illustrated_art.dart';
@@ -71,6 +72,12 @@ class _CoPlayDuelScreenState extends ConsumerState<CoPlayDuelScreen> {
   @override
   Widget build(BuildContext context) {
     final won = _stars >= _goal;
+    final lang = ref.watch(localeProvider).languageCode;
+    String tr(String en, String sw, String fr) => switch (lang) {
+      'sw' => sw,
+      'fr' => fr,
+      _ => en,
+    };
     return Scaffold(
       backgroundColor: WatotoColors.cloud,
       appBar: AppBar(
@@ -79,9 +86,9 @@ class _CoPlayDuelScreenState extends ConsumerState<CoPlayDuelScreen> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: const Text(
-          'Play Together',
-          style: TextStyle(
+        title: Text(
+          tr('Play Together', 'Cheza Pamoja', 'Jouer Ensemble'),
+          style: const TextStyle(
             fontFamily: 'Baloo2',
             fontWeight: FontWeight.w800,
             color: WatotoColors.deep,
@@ -113,10 +120,14 @@ class _CoPlayDuelScreenState extends ConsumerState<CoPlayDuelScreen> {
                     const Spacer(),
                     const IllustratedGlyph(glyph: '🦁', size: 72),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Teamwork! You filled the Star Jar!',
+                    Text(
+                      tr(
+                        'Teamwork! You filled the Star Jar!',
+                        'Ushirikiano! Mmejaza Chupa ya Nyota!',
+                        'Travail d’équipe ! Le pot d’étoiles est plein !',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontFamily: 'Baloo2',
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
@@ -130,7 +141,9 @@ class _CoPlayDuelScreenState extends ConsumerState<CoPlayDuelScreen> {
                         _player = 1;
                         _nextRound();
                       }),
-                      child: const Text('Play Again'),
+                      child: Text(
+                        tr('Play Again', 'Cheza Tena', 'Rejouer'),
+                      ),
                     ),
                     const Spacer(),
                   ] else ...[
@@ -160,8 +173,16 @@ class _CoPlayDuelScreenState extends ConsumerState<CoPlayDuelScreen> {
                               Flexible(
                                 child: Text(
                                   _player == 1
-                                      ? "Player 1 (Kibo)'s Turn"
-                                      : "Player 2 (Tembo)'s Turn",
+                                      ? tr(
+                                          "Player 1 (Kibo)'s Turn",
+                                          'Zamu ya Mchezaji 1 (Kibo)',
+                                          'Au tour du Joueur 1 (Kibo)',
+                                        )
+                                      : tr(
+                                          "Player 2 (Tembo)'s Turn",
+                                          'Zamu ya Mchezaji 2 (Tembo)',
+                                          'Au tour du Joueur 2 (Tembo)',
+                                        ),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     fontFamily: 'Baloo2',

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AgeBand } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { isUuidString } from '../learning/progress.service';
 
 @Injectable()
 export class CatalogService {
@@ -19,9 +20,12 @@ export class CatalogService {
     });
   }
 
-  async getCourse(courseId: string) {
+  async getCourse(courseIdOrSlug: string) {
+    const where = isUuidString(courseIdOrSlug)
+      ? { OR: [{ id: courseIdOrSlug }, { slug: courseIdOrSlug }], status: 'published' as const }
+      : { slug: courseIdOrSlug, status: 'published' as const };
     const course = await this.prisma.course.findFirst({
-      where: { id: courseId, status: 'published' },
+      where,
       include: {
         subject: true,
         units: {
@@ -48,18 +52,22 @@ export class CatalogService {
     return course;
   }
 
-  async getLesson(lessonId: string) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, status: 'published' },
-    });
+  async getLesson(lessonIdOrSlug: string) {
+    const where = isUuidString(lessonIdOrSlug)
+      ? { OR: [{ id: lessonIdOrSlug }, { slug: lessonIdOrSlug }], status: 'published' as const }
+      : { slug: lessonIdOrSlug, status: 'published' as const };
+    const lesson = await this.prisma.lesson.findFirst({ where });
     if (!lesson) throw new NotFoundException('Lesson not found');
     return lesson;
   }
 
   /** Quiz with questions — answer keys stripped; grading is server-side. */
-  async getQuiz(quizId: string) {
+  async getQuiz(quizIdOrSlug: string) {
+    const where = isUuidString(quizIdOrSlug)
+      ? { OR: [{ id: quizIdOrSlug }, { slug: quizIdOrSlug }], status: 'published' as const }
+      : { slug: quizIdOrSlug, status: 'published' as const };
     const quiz = await this.prisma.quiz.findFirst({
-      where: { id: quizId, status: 'published' },
+      where,
       include: { questions: { orderBy: { sort: 'asc' } } },
     });
     if (!quiz) throw new NotFoundException('Quiz not found');

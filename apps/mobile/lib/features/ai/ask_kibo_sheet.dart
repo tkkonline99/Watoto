@@ -75,13 +75,21 @@ class AskKiboSheet extends ConsumerStatefulWidget {
 class _AskKiboSheetState extends ConsumerState<AskKiboSheet> {
   AiSocraticReply? _reply;
   bool _loading = false;
+  late final NarrationController _narration;
 
   @override
   void initState() {
     super.initState();
+    _narration = ref.read(narrationProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ask(AiCuriosityKind.simpler);
     });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
   }
 
   Future<void> _ask(AiCuriosityKind kind) async {
@@ -196,7 +204,11 @@ class _AskKiboSheetState extends ConsumerState<AskKiboSheet> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: switch (locale) {
+                    'sw' => 'Funga',
+                    'fr' => 'Fermer',
+                    _ => 'Close',
+                  },
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded),
                 ),

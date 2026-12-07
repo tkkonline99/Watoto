@@ -35,17 +35,22 @@ security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$
 # shellcheck disable=SC2046
 security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
 
-PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$(security cms -D -i "$WORK_DIR/profile.mobileprovision")")
+PROFILE_PLIST="$(security cms -D -i "$WORK_DIR/profile.mobileprovision")"
+PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$PROFILE_PLIST")"
+DETECTED_TEAM_ID="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' /dev/stdin <<< "$PROFILE_PLIST" 2>/dev/null || true)"
+DETECTED_PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$PROFILE_PLIST" 2>/dev/null || true)"
 mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
 cp "$WORK_DIR/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
 echo "Installed provisioning profile UUID: $PROFILE_UUID"
 
+EFFECTIVE_TEAM_ID="${APPLE_TEAM_ID:-$DETECTED_TEAM_ID}"
+EFFECTIVE_PROFILE_NAME="${IOS_PROVISIONING_PROFILE_NAME:-$DETECTED_PROFILE_NAME}"
 if [[ -f "$EXPORT_PLIST" ]]; then
-  if [[ -n "${APPLE_TEAM_ID:-}" ]]; then
-    plutil -replace teamID -string "$APPLE_TEAM_ID" "$EXPORT_PLIST"
+  if [[ -n "$EFFECTIVE_TEAM_ID" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :teamID $EFFECTIVE_TEAM_ID" "$EXPORT_PLIST"
   fi
-  if [[ -n "${IOS_PROVISIONING_PROFILE_NAME:-}" ]]; then
-    plutil -replace provisioningProfiles.app\\.watoto\\.watotoMobile -string "$IOS_PROVISIONING_PROFILE_NAME" "$EXPORT_PLIST"
+  if [[ -n "$EFFECTIVE_PROFILE_NAME" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :provisioningProfiles:app.watoto.watotoMobile $EFFECTIVE_PROFILE_NAME" "$EXPORT_PLIST"
   fi
 fi
 

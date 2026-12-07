@@ -42,7 +42,13 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "listenOnce" -> {
-                    val lang = call.argument<String>("lang") ?: "en"
+                    val rawLang = call.argument<String>("lang") ?: "en"
+                    val lang = when (rawLang.lowercase()) {
+                        "en" -> "en-US"
+                        "fr" -> "fr-FR"
+                        "sw" -> "sw-KE"
+                        else -> rawLang
+                    }
                     pendingSpeechResult?.success(null)
                     pendingSpeechResult = result
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -192,7 +198,7 @@ class MainActivity : FlutterActivity() {
         }
         ensureBillingClient { client ->
             if (client == null) {
-                result.success(null)
+                runOnUiThread { result.success(null) }
                 return@ensureBillingClient
             }
             val subsList = listOf(
@@ -315,7 +321,7 @@ class MainActivity : FlutterActivity() {
     private fun restorePurchases(result: MethodChannel.Result) {
         ensureBillingClient { client ->
             if (client == null) {
-                result.success(null)
+                runOnUiThread { result.success(null) }
                 return@ensureBillingClient
             }
             val params = QueryPurchasesParams.newBuilder()

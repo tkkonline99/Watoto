@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/audio/narration.dart';
 import '../../core/audio/sound_effects.dart';
+import '../../core/network/classroom_sync_service.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
@@ -21,11 +22,17 @@ import 'phonics_spelling_tab.dart';
 /// 2. Interactive Number Line Hop
 /// 3. Animal Memory Match
 /// 4. Phonics Word Blender
-class CreativeSandboxScreen extends StatelessWidget {
+class CreativeSandboxScreen extends ConsumerWidget {
   const CreativeSandboxScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(localeProvider).languageCode;
+    String tr(String en, String sw, String fr) => switch (lang) {
+      'sw' => sw,
+      'fr' => fr,
+      _ => en,
+    };
     return DefaultTabController(
       length: 6,
       child: Scaffold(
@@ -36,9 +43,9 @@ class CreativeSandboxScreen extends StatelessWidget {
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go('/'),
           ),
-          title: const Text(
-            'Creative Corner',
-            style: TextStyle(
+          title: Text(
+            tr('Creative Corner', 'Kona ya Ubunifu', 'Coin Créatif'),
+            style: const TextStyle(
               fontFamily: 'Baloo2',
               fontWeight: FontWeight.w800,
               color: WatotoColors.deep,
@@ -46,27 +53,51 @@ class CreativeSandboxScreen extends StatelessWidget {
           ),
           actions: [
             IconButton(
-              tooltip: 'Savanna Habitat',
+              tooltip: tr(
+                'Savanna Habitat',
+                'Makazi ya Savana',
+                'Habitat de la Savane',
+              ),
               onPressed: () => context.push('/habitat'),
               icon: const Icon(Icons.park_rounded),
             ),
             TextButton.icon(
               onPressed: () => context.push('/coplay'),
               icon: const Icon(Icons.group_rounded),
-              label: const Text('Play Together'),
+              label: Text(
+                tr('Play Together', 'Cheza Pamoja', 'Jouer Ensemble'),
+              ),
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             isScrollable: true,
             labelColor: WatotoColors.deep,
             indicatorColor: WatotoColors.mango,
             tabs: [
-              Tab(icon: Icon(Icons.brush_rounded), text: 'Draw & Stickers'),
-              Tab(icon: Icon(Icons.linear_scale_rounded), text: 'Number Line'),
-              Tab(icon: Icon(Icons.grid_view_rounded), text: 'Memory Match'),
-              Tab(icon: Icon(Icons.extension_rounded), text: 'Word Blender'),
-              Tab(icon: Icon(Icons.gesture_rounded), text: 'Trace'),
-              Tab(icon: Icon(Icons.spellcheck_rounded), text: 'Spell'),
+              Tab(
+                icon: const Icon(Icons.brush_rounded),
+                text: tr('Draw & Stickers', 'Chora na Vibandiko', 'Dessin et Autocollants'),
+              ),
+              Tab(
+                icon: const Icon(Icons.linear_scale_rounded),
+                text: tr('Number Line', 'Mstari wa Nambari', 'Droite Numérique'),
+              ),
+              Tab(
+                icon: const Icon(Icons.grid_view_rounded),
+                text: tr('Memory Match', 'Kumbukumbu', 'Jeu de Mémoire'),
+              ),
+              Tab(
+                icon: const Icon(Icons.extension_rounded),
+                text: tr('Word Blender', 'Unganisha Sauti', 'Syllabes'),
+              ),
+              Tab(
+                icon: const Icon(Icons.gesture_rounded),
+                text: tr('Trace', 'Fuatilia Herufi', 'Tracer'),
+              ),
+              Tab(
+                icon: const Icon(Icons.spellcheck_rounded),
+                text: tr('Spell', 'Tahajia', 'Épeler'),
+              ),
             ],
           ),
         ),
@@ -161,10 +192,20 @@ class SavedArtwork {
 class CreativeGalleryNotifier extends Notifier<List<SavedArtwork>> {
   static const _storageKey = 'creative_gallery_v1';
 
+  String _scopedKey(String? childId) =>
+      (childId == null || childId.isEmpty) ? _storageKey : '$_storageKey:$childId';
+
   @override
   List<SavedArtwork> build() {
     try {
-      final raw = ref.read(offlineStoreProvider).getCustomSetting(_storageKey);
+      final store = ref.watch(offlineStoreProvider);
+      final childId = ref.watch(activeChildProvider)?.id;
+      var raw = store.getCustomSetting(_scopedKey(childId));
+      if ((raw == null || raw.isEmpty) &&
+          childId != null &&
+          store.children.length <= 1) {
+        raw = store.getCustomSetting(_storageKey);
+      }
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is List) {
@@ -180,13 +221,25 @@ class CreativeGalleryNotifier extends Notifier<List<SavedArtwork>> {
   }
 
   void save(SavedArtwork art) {
-    final next = [art, ...state];
+    final next = [art, ...state].take(40).toList();
     state = next;
     try {
-      ref.read(offlineStoreProvider).setCustomSetting(
-            _storageKey,
-            jsonEncode([for (final a in next) a.toJson()]),
-          );
+      final store = ref.read(offlineStoreProvider);
+      final child = ref.read(activeChildProvider);
+      final encoded = [for (final a in next) a.toJson()];
+      final jsonStr = jsonEncode(encoded);
+      unawaited(store.setCustomSetting(_scopedKey(child?.id), jsonStr));
+      if (child == null || store.children.length <= 1) {
+        unawaited(store.setCustomSetting(_storageKey, jsonStr));
+      }
+      if (child != null) {
+        unawaited(
+          ClassroomSyncService(store).pushCreativeState(
+            profileId: child.id,
+            galleryItems: encoded,
+          ),
+        );
+      }
     } catch (_) {}
   }
 }

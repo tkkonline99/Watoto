@@ -65,9 +65,11 @@ if [[ -n "${APP_STORE_CONNECT_KEY_ID:-}" && -n "${APP_STORE_CONNECT_ISSUER_ID:-}
   if [[ -n "${APP_STORE_CONNECT_KEY_P8:-}" ]]; then
     mkdir -p "$HOME/.appstoreconnect/private_keys"
     printf '%s' "$APP_STORE_CONNECT_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+    chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
   fi
-  echo "==> Uploading IPA to TestFlight"
-  xcrun altool --upload-app -f build/ios/ipa/*.ipa --type ios \
+  IPA_FILE="$(ls build/ios/ipa/*.ipa | head -n 1)"
+  echo "==> Uploading IPA ($IPA_FILE) to TestFlight"
+  xcrun altool --upload-package "$IPA_FILE" --type ios \
     --apiKey "$APP_STORE_CONNECT_KEY_ID" \
     --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
 fi

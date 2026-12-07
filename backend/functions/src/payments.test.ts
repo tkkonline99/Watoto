@@ -10,8 +10,16 @@ import {
   validateAppleTransaction,
   uidToAppAccountToken,
   verifyApple,
+  verifyGoogle,
+  verifyGooglePubSubJwt,
 } from "./payments";
-import { GRACE_DAYS, POLICY_VERSION, ASK_KIBO_DAILY_LIMIT } from "./index";
+import {
+  GRACE_DAYS,
+  POLICY_VERSION,
+  ASK_KIBO_DAILY_LIMIT,
+  assertClassroomWriteAllowed,
+  assertRosterWriteAllowed,
+} from "./index";
 
 test("POLICY_VERSION, GRACE_DAYS, and ASK_KIBO_DAILY_LIMIT match contract", () => {
   assert.equal(POLICY_VERSION, "2026-06-01");
@@ -231,4 +239,162 @@ test("verifyApple falls back from production 404 to StoreKit sandbox", async () 
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("verifyGoogle verifies and acknowledges one-time consumable Play Credit packs via purchases.products", async () => {
+  process.env.GOOGLE_PACKAGE_NAME = "app.watoto.watoto_mobile";
+  const calls: Array<{ url: string; method: string }> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, method });
+    if (url.endsWith(":acknowledge")) {
+      return new Response("{}", { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        purchaseState: 0,
+        consumptionState: 0,
+        acknowledgementState: 0,
+        orderId: "GPA.3312-9988-7766-55443",
+        obfuscatedExternalAccountId: "parent-uid-42",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await verifyGoogle("tok-credits-10", "watoto.credits.10", async () => "fake-google-token");
+    assert.equal(res.productId, "watoto.credits.10");
+    assert.equal(res.uid, "parent-uid-42");
+    assert.equal(res.claimKey, "GPA.3312-9988-7766-55443");
+    assert.equal(res.revoked, false);
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /\/purchases\/products\/watoto\.credits\.10\/tokens\/tok-credits-10$/);
+    assert.equal(calls[1].method, "POST");
+    assert.match(calls[1].url, /:acknowledge$/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("verifyGoogle flags canceled consumable as revoked and rejects pending consumable", async () => {
+  process.env.GOOGLE_PACKAGE_NAME = "app.watoto.watoto_mobile";
+  const origFetch = globalThis.fetch;
+  let stateToReturn = 1; // 1 = Canceled, 2 = Pending
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        purchaseState: stateToReturn,
+        consumptionState: 0,
+        acknowledgementState: 1,
+        orderId: "GPA.canceled-1",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+
+  try {
+    const canceled = await verifyGoogle("tok-canceled", "watoto.credits.30", async () => "tok");
+    assert.equal(canceled.revoked, true);
+    assert.equal(canceled.expiryMs, 0);
+
+    stateToReturn = 2;
+    await assert.rejects(
+      () => verifyGoogle("tok-pending", "watoto.credits.30", async () => "tok"),
+      /pending/,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("verifyApple verifies numeric consumable transaction ID via /inApps/v1/transactions/", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  process.env.APPLE_KEY_ID = "TESTKEY123";
+  process.env.APPLE_ISSUER_ID = "00000000-0000-0000-0000-000000000000";
+  process.env.APPLE_BUNDLE_ID = "app.watoto.watotoMobile";
+  process.env.APPLE_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  process.env.APPLE_JWS_REQUIRE_VERIFY = "false";
+
+  const header = Buffer.from(JSON.stringify({ alg: "ES256" })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      productId: "watoto.credits.30",
+      bundleId: "app.watoto.watotoMobile",
+      transactionId: "tx-consumable-30",
+      appAccountToken: "parent-uid-7",
+    }),
+  ).toString("base64url");
+  const fakeJws = `${header}.${payload}.sig`;
+
+  const origFetch = globalThis.fetch;
+  const calledUrls: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    calledUrls.push(url);
+    return new Response(JSON.stringify({ signedTransactionInfo: fakeJws }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const res = await verifyApple("tx-consumable-30", "watoto.credits.30");
+    assert.equal(calledUrls.length, 1);
+    assert.match(calledUrls[0], /\/inApps\/v1\/transactions\/tx-consumable-30$/);
+    assert.equal(res.productId, "watoto.credits.30");
+    assert.equal(res.claimKey, "tx-consumable-30");
+    assert.equal(res.revoked, false);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("verifyGooglePubSubJwt fails closed in production when OIDC Bearer header is missing", async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevAudience = process.env.GOOGLE_PUBSUB_AUDIENCE;
+  const prevRequire = process.env.GOOGLE_REQUIRE_PUBSUB_OIDC;
+  process.env.NODE_ENV = "production";
+  delete process.env.GOOGLE_PUBSUB_AUDIENCE;
+  delete process.env.GOOGLE_REQUIRE_PUBSUB_OIDC;
+
+  try {
+    await assert.rejects(() => verifyGooglePubSubJwt(undefined), /Missing Pub\/Sub OIDC Bearer token/);
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevAudience === undefined) delete process.env.GOOGLE_PUBSUB_AUDIENCE;
+    else process.env.GOOGLE_PUBSUB_AUDIENCE = prevAudience;
+    if (prevRequire === undefined) delete process.env.GOOGLE_REQUIRE_PUBSUB_OIDC;
+    else process.env.GOOGLE_REQUIRE_PUBSUB_OIDC = prevRequire;
+  }
+});
+
+test("assertClassroomWriteAllowed and assertRosterWriteAllowed block classroom hijacking and roster spoofing", () => {
+  // Anonymous user cannot create or modify classrooms
+  assert.throws(
+    () => assertClassroomWriteAllowed(undefined, "anon-uid", true),
+    /Anonymous sessions cannot create/,
+  );
+  // Different teacher cannot hijack an existing classroom code
+  assert.throws(
+    () => assertClassroomWriteAllowed("teacher-1", "attacker-2", false),
+    /Only the classroom owner/,
+  );
+  // Legitimate owner and brand-new classroom succeed
+  assert.doesNotThrow(() => assertClassroomWriteAllowed(undefined, "teacher-1", false));
+  assert.doesNotThrow(() => assertClassroomWriteAllowed("teacher-1", "teacher-1", false));
+
+  // Roster check-in fails if classroom doesn't exist or studentId belongs to another account
+  assert.throws(
+    () => assertRosterWriteAllowed(false, undefined, "parent-1"),
+    /Classroom not found/,
+  );
+  assert.throws(
+    () => assertRosterWriteAllowed(true, "parent-1", "attacker-2"),
+    /Roster entry belongs to a different account/,
+  );
+  assert.doesNotThrow(() => assertRosterWriteAllowed(true, undefined, "parent-1"));
+  assert.doesNotThrow(() => assertRosterWriteAllowed(true, "parent-1", "parent-1"));
 });

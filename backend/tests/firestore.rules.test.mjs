@@ -120,7 +120,19 @@ test("roster entry is readable/deletable only by student's parent or classroom t
   );
   await assertSucceeds(getDoc(doc(studentParentDb, entryPath)));
   await assertSucceeds(getDoc(doc(teacherDb, entryPath)));
+  // Teacher reading a non-existent roster doc does not crash on null resource
+  await assertSucceeds(getDoc(doc(teacherDb, "classrooms/ROOM02/roster/not_yet_checked_in")));
   await assertFails(getDoc(doc(strangerDb, entryPath)));
   await assertFails(getDocs(collection(strangerDb, "classrooms/ROOM02/roster")));
   await assertSucceeds(deleteDoc(doc(studentParentDb, entryPath)));
+});
+
+test("anonymous account upgraded to email may attach email once, then email stays immutable", async () => {
+  const uid = "upgraded_parent";
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), `accounts/${uid}`), { plan: "premium" });
+  });
+  const db = asUser(uid, { email: "mama@watoto.app" });
+  await assertSucceeds(updateDoc(doc(db, `accounts/${uid}`), { email: "mama@watoto.app", consentVersion: "2026-06-01" }));
+  await assertFails(updateDoc(doc(db, `accounts/${uid}`), { email: "different@watoto.app" }));
 });

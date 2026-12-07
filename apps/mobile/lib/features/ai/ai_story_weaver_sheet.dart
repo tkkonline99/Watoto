@@ -33,6 +33,19 @@ class _AiStoryWeaverSheetState extends ConsumerState<AiStoryWeaverSheet> {
   bool _inQuestion = false;
   bool _completed = false;
   int? _selectedOption;
+  late final NarrationController _narration;
+
+  @override
+  void initState() {
+    super.initState();
+    _narration = ref.read(narrationProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
+  }
 
   void _weaveStory() {
     unawaited(HapticFeedback.mediumImpact());
@@ -98,17 +111,16 @@ class _AiStoryWeaverSheetState extends ConsumerState<AiStoryWeaverSheet> {
 
   Future<void> _answerQuestion(int optionIndex) async {
     final story = _story;
-    if (story == null) return;
+    if (story == null || _completed) return;
     setState(() => _selectedOption = optionIndex);
     if (optionIndex == story.correctIndex) {
+      setState(() => _completed = true);
       unawaited(ref.read(soundEffectsProvider).celebrate());
       final child = ref.read(activeChildProvider);
       if (child != null) {
         await ref.read(offlineStoreProvider).grantCoins(child.id, 5);
         ref.read(economyTickProvider.notifier).state++;
       }
-      if (!mounted) return;
-      setState(() => _completed = true);
     } else {
       unawaited(ref.read(soundEffectsProvider).retry());
     }
@@ -149,11 +161,24 @@ class _AiStoryWeaverSheetState extends ConsumerState<AiStoryWeaverSheet> {
                 if (story != null)
                   TextButton(
                     key: const ValueKey('story-weaver-reset'),
-                    onPressed: () => setState(() => _story = null),
-                    child: const Text('New Story ↻'),
+                    onPressed: () {
+                      unawaited(_narration.stop());
+                      setState(() => _story = null);
+                    },
+                    child: Text(
+                      switch (locale) {
+                        'sw' => 'Hadithi Mpya ↻',
+                        'fr' => 'Nouvelle histoire ↻',
+                        _ => 'New Story ↻',
+                      },
+                    ),
                   ),
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: switch (locale) {
+                    'sw' => 'Funga',
+                    'fr' => 'Fermer',
+                    _ => 'Close',
+                  },
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded),
                 ),
@@ -336,7 +361,17 @@ class _AiStoryWeaverSheetState extends ConsumerState<AiStoryWeaverSheet> {
                 onPressed: _nextPage,
                 icon: const Icon(Icons.arrow_forward_rounded),
                 label: Text(
-                  _pageIndex < story.pages.length - 1 ? 'Next Page' : 'Quiz Time!',
+                  _pageIndex < story.pages.length - 1
+                      ? switch (locale) {
+                          'sw' => 'Ukurasa Ufuatao',
+                          'fr' => 'Page suivante',
+                          _ => 'Next Page',
+                        }
+                      : switch (locale) {
+                          'sw' => 'Wakati wa Swali!',
+                          'fr' => 'Place au quiz !',
+                          _ => 'Quiz Time!',
+                        },
                 ),
               ),
             ],

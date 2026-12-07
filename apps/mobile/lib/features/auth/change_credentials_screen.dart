@@ -1,9 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/offline/offline_providers.dart';
+import '../../firebase/firebase_bootstrap.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'auth_widgets.dart';
 
@@ -47,10 +49,28 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       _error = null;
       _busy = true;
     });
-    final ok = await ref.read(offlineStoreProvider).changeAccountPassword(
+    final store = ref.read(offlineStoreProvider);
+    final ok = await store.changeAccountPassword(
           currentPassword: _current.text,
           newPassword: _next.text,
         );
+    if (ok && isFirebaseInitialized) {
+      try {
+        final user = fb.FirebaseAuth.instance.currentUser;
+        final email = user?.email ?? store.accountEmail;
+        if (user != null && !user.isAnonymous && email != null) {
+          await user.reauthenticateWithCredential(
+            fb.EmailAuthProvider.credential(
+              email: email,
+              password: _current.text,
+            ),
+          );
+          await user.updatePassword(_next.text);
+        }
+      } catch (_) {
+        // Offline / unlinked session: local encrypted credential is updated.
+      }
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return setState(() => _error = l10n.wrongCurrentPassword);

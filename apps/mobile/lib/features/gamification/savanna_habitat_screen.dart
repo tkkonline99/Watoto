@@ -67,16 +67,67 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
 
   late List<HabitatItem> _placed;
   (String glyph, String name, int cost)? _selected;
+  String? _loadedChildId;
+  late final NarrationController _narration;
+
+  String _scopedKey(String? childId) =>
+      (childId == null || childId.isEmpty) ? _storageKey : '$_storageKey:$childId';
+
+  static String _localizedItemName(String enName, String lang) {
+    if (lang == 'sw') {
+      return switch (enName) {
+        'Kibo the Lion' => 'Simba Kibo',
+        'Acacia Tree' => 'Mti wa Mshita',
+        'Tembo the Elephant' => 'Tembo',
+        'Savanna Pup' => 'Mbwa wa Savana',
+        'River Duck' => 'Bata wa Mtoni',
+        'Cozy Hut' => 'Kibanda cha Joto',
+        'Warm Sun' => 'Jua la Uchangamfu',
+        'Wildflower' => 'Ua la Pori',
+        _ => enName,
+      };
+    }
+    if (lang == 'fr') {
+      return switch (enName) {
+        'Kibo the Lion' => 'Kibo le Lion',
+        'Acacia Tree' => 'Acacia',
+        'Tembo the Elephant' => 'Tembo l’Éléphant',
+        'Savanna Pup' => 'Chiot de la Savane',
+        'River Duck' => 'Canard de Rivière',
+        'Cozy Hut' => 'Case Douillette',
+        'Warm Sun' => 'Soleil Chaud',
+        'Wildflower' => 'Fleur Sauvage',
+        _ => enName,
+      };
+    }
+    return enName;
+  }
 
   @override
   void initState() {
     super.initState();
-    _placed = _load();
+    _narration = ref.read(narrationProvider.notifier);
+    final childId = ref.read(activeChildProvider)?.id;
+    _loadedChildId = childId;
+    _placed = _loadFor(childId);
   }
 
-  List<HabitatItem> _load() {
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
+  }
+
+  List<HabitatItem> _loadFor(String? childId) {
     try {
-      final raw = ref.read(offlineStoreProvider).getCustomSetting(_storageKey);
+      final store = ref.read(offlineStoreProvider);
+      var raw = store.getCustomSetting(_scopedKey(childId));
+      if ((raw == null || raw.isEmpty) &&
+          childId != null &&
+          store.children.length <= 1) {
+        // Migrate or fall back to legacy global key in single-child households.
+        raw = store.getCustomSetting(_storageKey);
+      }
       if (raw != null && raw.isNotEmpty) {
         final list = jsonDecode(raw);
         if (list is List) {
@@ -96,9 +147,13 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
   void _persist() {
     try {
       final store = ref.read(offlineStoreProvider);
-      final encoded = [for (final item in _placed) item.toJson()];
-      unawaited(store.setCustomSetting(_storageKey, jsonEncode(encoded)));
       final child = ref.read(activeChildProvider);
+      final encoded = [for (final item in _placed.take(60)) item.toJson()];
+      final jsonStr = jsonEncode(encoded);
+      unawaited(store.setCustomSetting(_scopedKey(child?.id), jsonStr));
+      if (child == null || store.children.length <= 1) {
+        unawaited(store.setCustomSetting(_storageKey, jsonStr));
+      }
       if (child != null) {
         unawaited(
           ClassroomSyncService(store).pushCreativeState(
@@ -115,12 +170,18 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
     if (chosen == null) return;
     final store = ref.read(offlineStoreProvider);
     final child = ref.read(activeChildProvider);
+    final lang = ref.read(localeProvider).languageCode;
     if (chosen.$3 > 0 && child != null) {
       final ok = await store.spendCoins(child.id, chosen.$3);
       if (!ok) {
         if (!mounted) return;
+        final msg = switch (lang) {
+          'sw' => 'Unahitaji sarafu ${chosen.$3}!',
+          'fr' => 'Il faut ${chosen.$3} pièces !',
+          _ => 'Need ${chosen.$3} coins!',
+        };
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Need ${chosen.$3} coins!')),
+          SnackBar(content: Text(msg)),
         );
         return;
       }
@@ -147,7 +208,7 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
     final lang = ref.read(localeProvider).languageCode;
     unawaited(
       ref.read(narrationProvider.notifier).speak(
-            item.name,
+            _localizedItemName(item.name, lang),
             lang,
             style: SpeakStyle.cheer,
           ),
@@ -156,7 +217,23 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeChildId = ref.watch(activeChildProvider)?.id;
+    if (activeChildId != _loadedChildId) {
+      _loadedChildId = activeChildId;
+      _placed = _loadFor(activeChildId);
+    }
     final coins = ref.watch(coinsProvider);
+    final lang = ref.watch(localeProvider).languageCode;
+    final screenTitle = switch (lang) {
+      'sw' => 'Makazi ya Savana',
+      'fr' => 'Habitat de la Savane',
+      _ => 'Savanna Habitat',
+    };
+    final freeLabel = switch (lang) {
+      'sw' => 'Bure',
+      'fr' => 'Gratuit',
+      _ => 'Free',
+    };
 
     return Scaffold(
       backgroundColor: WatotoColors.cloud,
@@ -166,9 +243,9 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: const Text(
-          'Savanna Habitat',
-          style: TextStyle(
+        title: Text(
+          screenTitle,
+          style: const TextStyle(
             fontFamily: 'Baloo2',
             fontWeight: FontWeight.w800,
             color: WatotoColors.deep,
@@ -203,7 +280,9 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
                 final active = _selected?.$1 == item.$1;
                 return ChoiceChip(
                   label: Text(
-                    item.$3 == 0 ? '${item.$1} Free' : '${item.$1} ${item.$3}🪙',
+                    item.$3 == 0
+                        ? '${item.$1} $freeLabel'
+                        : '${item.$1} ${item.$3}🪙',
                   ),
                   selected: active,
                   onSelected: (_) => setState(() {
@@ -217,7 +296,13 @@ class _SavannaHabitatScreenState extends ConsumerState<SavannaHabitatScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                'Tap the savanna below to place ${_selected!.$2}!',
+                switch (lang) {
+                  'sw' =>
+                    'Gusa savana hapa chini kuweka ${_localizedItemName(_selected!.$2, lang)}!',
+                  'fr' =>
+                    'Touche la savane ci-dessous pour placer ${_localizedItemName(_selected!.$2, lang)} !',
+                  _ => 'Tap the savanna below to place ${_selected!.$2}!',
+                },
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   color: WatotoColors.deep,

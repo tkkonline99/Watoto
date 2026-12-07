@@ -6,6 +6,7 @@
 
 export interface QuestionForGrading {
   id: string;
+  aliases?: string[];
   body: { options?: Array<{ correct?: boolean }> };
 }
 
@@ -36,12 +37,33 @@ export function gradeQuiz(
   answers: SubmittedAnswer[],
   passPct: number,
 ): GradeResult {
-  const byId = new Map(questions.map((q) => [q.id, q]));
+  const byKey = new Map<string, QuestionForGrading>();
+  for (const q of questions) {
+    byKey.set(q.id, q);
+    if (q.aliases) {
+      for (const alias of q.aliases) {
+        if (!byKey.has(alias)) {
+          byKey.set(alias, q);
+        }
+      }
+    }
+  }
+  const seenCanonicalIds = new Set<string>();
   let correct = 0;
   for (const answer of answers) {
-    const question = byId.get(answer.questionId);
-    const options = question?.body.options;
-    if (options && options[answer.selectedIndex]?.correct === true) {
+    const question = byKey.get(answer.questionId);
+    if (!question || seenCanonicalIds.has(question.id)) {
+      continue;
+    }
+    seenCanonicalIds.add(question.id);
+    const options = question.body.options;
+    if (
+      options &&
+      Number.isInteger(answer.selectedIndex) &&
+      answer.selectedIndex >= 0 &&
+      answer.selectedIndex < options.length &&
+      options[answer.selectedIndex]?.correct === true
+    ) {
       correct++;
     }
   }

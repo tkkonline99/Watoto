@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,17 +35,38 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
   String? _joinedCode;
   List<({String studentId, String nickname, int completedCount})>
   _remoteRoster = const [];
+  late Stream<List<({String studentId, String nickname, int completedCount})>>
+  _rosterStream;
   final _joinCtrl = TextEditingController();
 
   static const _subjects = ['Math', 'Reading', 'Science', 'Animals', 'Coding'];
+  static const _codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  static String _randomClassCode() {
+    final rng = math.Random.secure();
+    final suffix = List.generate(
+      5,
+      (_) => _codeChars[rng.nextInt(_codeChars.length)],
+    ).join();
+    return 'W$suffix';
+  }
 
   @override
   void initState() {
     super.initState();
     final store = ref.read(offlineStoreProvider);
-    _classCode = store.getCustomSetting(_codeKey) ?? 'WAT202';
+    final existing = store.getCustomSetting(_codeKey);
+    if (existing != null && existing.trim().length >= 4) {
+      _classCode = existing.trim().toUpperCase();
+    } else {
+      _classCode = _randomClassCode();
+      unawaited(store.setCustomSetting(_codeKey, _classCode));
+    }
     _focusSubject = store.getCustomSetting(_focusKey) ?? 'Math';
     _joinedCode = store.getCustomSetting(_joinedKey);
+    _rosterStream = ClassroomSyncService(
+      store,
+    ).watchClassroomRoster(_classCode);
   }
 
   @override
@@ -112,9 +134,13 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
   }
 
   void _rotateCode() {
-    final next = 'W${DateTime.now().millisecondsSinceEpoch % 90000 + 10000}';
+    final next = _randomClassCode();
     final store = ref.read(offlineStoreProvider);
-    setState(() => _classCode = next);
+    setState(() {
+      _classCode = next;
+      _remoteRoster = const [];
+      _rosterStream = ClassroomSyncService(store).watchClassroomRoster(next);
+    });
     unawaited(store.setCustomSetting(_codeKey, next));
     unawaited(
       ClassroomSyncService(store).pushClassroomFocus(
@@ -411,9 +437,7 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
                   StreamBuilder<
                     List<({String studentId, String nickname, int completedCount})>
                   >(
-                    stream: ClassroomSyncService(
-                      store,
-                    ).watchClassroomRoster(_classCode),
+                    stream: _rosterStream,
                     initialData: _remoteRoster,
                     builder: (context, snapshot) {
                       final roster = snapshot.data ?? _remoteRoster;

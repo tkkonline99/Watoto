@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/analytics/analytics.dart';
 import '../../core/audio/narration.dart';
 import '../../core/audio/read_aloud_check.dart';
 import '../../core/audio/sound_effects.dart';
@@ -45,6 +46,8 @@ class StoryViewState extends ConsumerState<StoryView> {
   bool _done = false;
   bool _earnedXpOnFinish = true;
   final Stopwatch _watch = Stopwatch()..start();
+  late final AnalyticsService _analytics;
+  late final NarrationController _narration;
 
   /// Whether the child has answered *this* page's invitation to press.
   /// Cleared on every page turn: the next page asks again.
@@ -57,6 +60,13 @@ class StoryViewState extends ConsumerState<StoryView> {
   @override
   void initState() {
     super.initState();
+    _analytics = ref.read(analyticsProvider);
+    _narration = ref.read(narrationProvider.notifier);
+    _analytics.log(AnalyticsEvents.activityStart, {
+      'stage': widget.item.stage,
+      'type': widget.item.type.name,
+      'steps': widget.item.pages.length,
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final cues = widget.item.audioCues;
       if (cues.isNotEmpty) {
@@ -66,6 +76,21 @@ class StoryViewState extends ConsumerState<StoryView> {
       }
       _speakPage();
     });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    if (!_done) {
+      _analytics.log(AnalyticsEvents.activityAbandon, {
+        'stage': widget.item.stage,
+        'type': widget.item.type.name,
+        'atStep': _page,
+        'ofSteps': widget.item.pages.length,
+        'secondsIn': _watch.elapsed.inSeconds,
+      });
+    }
+    super.dispose();
   }
 
   /// Does this page's own narration promise the child a touch?
@@ -144,6 +169,7 @@ class StoryViewState extends ConsumerState<StoryView> {
   }
 
   void _finish() {
+    if (_done) return;
     final childId = ref.read(sessionProvider).activeChildId;
     final store = ref.read(offlineStoreProvider);
     final alreadyRead =

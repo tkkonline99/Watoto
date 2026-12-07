@@ -1,7 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProgressStatus } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { WatotoClaims } from '../auth/token.service';
 import { GradeResult, SubmittedAnswer, gradeFromScore, gradeQuiz } from './grading';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuidString(value: string): boolean {
+  return UUID_RE.test(value);
+}
 
 export interface ProgressUpsert {
   childId: string;
@@ -25,28 +32,71 @@ export class ProgressService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
+   * Resolves and authorizes the target childId for a child or parent session.
+   */
+  async resolveAuthorizedChildId(
+    principal: WatotoClaims,
+    requestedChildId?: string,
+  ): Promise<string> {
+    if (principal.role === 'child') {
+      if (!principal.childId) {
+        throw new ForbiddenException('Child token missing childId claim');
+      }
+      if (requestedChildId && requestedChildId !== principal.childId) {
+        throw new ForbiddenException('Child token cannot act on another child profile');
+      }
+      return principal.childId;
+    }
+    if (principal.role === 'parent') {
+      const targetId = requestedChildId ?? principal.childId;
+      if (!targetId || !isUuidString(targetId)) {
+        throw new ForbiddenException('Parent session must specify a valid childId');
+      }
+      const child = await this.prisma.childProfile.findFirst({
+        where: { id: targetId, parentId: principal.sub, deletedAt: null },
+        select: { id: true },
+      });
+      if (!child) {
+        throw new ForbiddenException('Child profile not found or not owned by parent');
+      }
+      return child.id;
+    }
+    throw new ForbiddenException('Only child or parent sessions may record learning progress');
+  }
+
+  /**
    * Last-write-wins on clientUpdatedAt with monotonic guards:
    * status only moves forward and scorePct keeps the maximum
    * (see docs/15-offline-sync.md §15.4).
    */
   async upsert(op: ProgressUpsert): Promise<{ result: 'applied' | 'merged' }> {
-    const existing = await this.prisma.lessonProgress.findUnique({
+    let existing = await this.prisma.lessonProgress.findUnique({
       where: { childId_lessonId: { childId: op.childId, lessonId: op.lessonId } },
     });
 
     if (!existing) {
-      await this.prisma.lessonProgress.create({
-        data: {
-          childId: op.childId,
-          lessonId: op.lessonId,
-          status: op.status,
-          scorePct: op.scorePct ?? null,
-          timeSpentS: op.timeSpentS,
-          clientUpdatedAt: op.clientUpdatedAt,
-          completedAt: STATUS_RANK[op.status] >= STATUS_RANK.completed ? new Date() : null,
-        },
-      });
-      return { result: 'applied' };
+      try {
+        await this.prisma.lessonProgress.create({
+          data: {
+            childId: op.childId,
+            lessonId: op.lessonId,
+            status: op.status,
+            scorePct: op.scorePct ?? null,
+            timeSpentS: op.timeSpentS,
+            clientUpdatedAt: op.clientUpdatedAt,
+            completedAt: STATUS_RANK[op.status] >= STATUS_RANK.completed ? new Date() : null,
+          },
+        });
+        return { result: 'applied' };
+      } catch (e) {
+        // Concurrent create race on @@unique([childId, lessonId]): re-read and merge.
+        const code = (e as { code?: string })?.code;
+        if (code !== 'P2002') throw e;
+        existing = await this.prisma.lessonProgress.findUnique({
+          where: { childId_lessonId: { childId: op.childId, lessonId: op.lessonId } },
+        });
+        if (!existing) throw e;
+      }
     }
 
     const incomingNewer = op.clientUpdatedAt > existing.clientUpdatedAt;
@@ -82,15 +132,19 @@ export class ProgressService {
     clientOpId: string;
     attemptedAt?: Date;
   }): Promise<GradeResult> {
+    const quizWhere = isUuidString(input.quizId)
+      ? { OR: [{ id: input.quizId }, { slug: input.quizId }], status: 'published' as const }
+      : { slug: input.quizId, status: 'published' as const };
     const quiz = await this.prisma.quiz.findFirst({
-      where: { id: input.quizId, status: 'published' },
-      include: { questions: true },
+      where: quizWhere,
+      include: { questions: { orderBy: { sort: 'asc' } } },
     });
     if (!quiz) throw new NotFoundException('Quiz not found');
 
     const grade = gradeQuiz(
-      quiz.questions.map((q) => ({
+      quiz.questions.map((q, idx) => ({
         id: q.id,
+        aliases: [`${quiz.slug}.q${idx}`, `${quiz.id}.q${idx}`, `q${idx}`],
         body: q.body as { options?: Array<{ correct?: boolean }> },
       })),
       input.answers,
@@ -101,7 +155,7 @@ export class ProgressService {
       await this.prisma.quizAttempt.create({
         data: {
           childId: input.childId,
-          quizId: input.quizId,
+          quizId: quiz.id,
           scorePct: grade.scorePct,
           passed: grade.passed,
           answers: input.answers as unknown as Prisma.InputJsonValue,
@@ -112,7 +166,7 @@ export class ProgressService {
       });
       return grade;
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if ((e as { code?: string })?.code === 'P2002') {
         const existing = await this.prisma.quizAttempt.findUnique({
           where: { clientOpId: input.clientOpId },
         });
@@ -147,7 +201,7 @@ export class ProgressService {
         },
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if ((e as { code?: string })?.code === 'P2002') {
         return; // already recorded (duplicate op)
       }
       throw e;

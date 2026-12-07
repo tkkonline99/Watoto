@@ -270,7 +270,10 @@ function appleBearer(): string {
 const APPLE_PROD_HOST = "https://api.storekit.itunes.apple.com";
 const APPLE_SANDBOX_HOST = "https://api.storekit-sandbox.itunes.apple.com";
 
-export async function verifyApple(transactionIdOrJws: string): Promise<VerifiedReceipt> {
+export async function verifyApple(
+  transactionIdOrJws: string,
+  expectedProductId?: string,
+): Promise<VerifiedReceipt> {
   // StoreKit 2 on iOS returns a 3-part JWS (`verification.jwsRepresentation`) chained
   // to Apple Root CA G3; support both signed JWS payloads and numeric transaction IDs.
   if (transactionIdOrJws.split(".").length === 3) {
@@ -297,21 +300,46 @@ export async function verifyApple(transactionIdOrJws: string): Promise<VerifiedR
   const transactionId = transactionIdOrJws;
   const token = appleBearer();
   const encodedId = encodeURIComponent(transactionId);
-  const prodUrl = `${APPLE_PROD_HOST}/inApps/v1/subscriptions/${encodedId}`;
-  const sandboxUrl = `${APPLE_SANDBOX_HOST}/inApps/v1/subscriptions/${encodedId}`;
 
-  let res = await fetch(
-    process.env.APPLE_USE_SANDBOX === "true" ? sandboxUrl : prodUrl,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  // App Store Review tests production builds against the sandbox StoreKit
-  // environment (Guideline 2.1). Fall back to sandbox when production returns
-  // 404 / 400 (transaction not found in production).
-  if (!res.ok && process.env.APPLE_USE_SANDBOX !== "true" && (res.status === 404 || res.status === 400)) {
-    res = await fetch(sandboxUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+  async function fetchAppleWithSandboxFallback(pathSuffix: string): Promise<Response> {
+    const prod = `${APPLE_PROD_HOST}${pathSuffix}`;
+    const sandbox = `${APPLE_SANDBOX_HOST}${pathSuffix}`;
+    let r = await fetch(
+      process.env.APPLE_USE_SANDBOX === "true" ? sandbox : prod,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    // App Store Review tests production builds against the sandbox StoreKit
+    // environment (Guideline 2.1). Fall back to sandbox when production returns
+    // 404 / 400 (transaction not found in production).
+    if (!r.ok && process.env.APPLE_USE_SANDBOX !== "true" && (r.status === 404 || r.status === 400)) {
+      r = await fetch(sandbox, { headers: { Authorization: `Bearer ${token}` } });
+    }
+    return r;
   }
+
+  // Consumable packs are single transactions rather than auto-renewable subscriptions.
+  if (expectedProductId && CONSUMABLE_PRODUCTS[expectedProductId]) {
+    const txRes = await fetchAppleWithSandboxFallback(`/inApps/v1/transactions/${encodedId}`);
+    if (!txRes.ok) {
+      throw new HttpsError("permission-denied", `Apple verification failed (${txRes.status}).`);
+    }
+    const txBody: any = await txRes.json();
+    if (!txBody?.signedTransactionInfo) {
+      throw new HttpsError("not-found", "No Apple transaction found.");
+    }
+    const tx = decodeJWS(txBody.signedTransactionInfo);
+    const { revoked } = validateAppleTransaction(tx);
+    return {
+      productId: tx.productId,
+      expiryMs: revoked ? 0 : Date.now() + 86400_000,
+      uid: tx.appAccountToken,
+      claimKey: String(tx.transactionId ?? tx.originalTransactionId ?? transactionId),
+      revoked,
+      environment: tx.environment,
+    };
+  }
+
+  const res = await fetchAppleWithSandboxFallback(`/inApps/v1/subscriptions/${encodedId}`);
   if (!res.ok) throw new HttpsError("permission-denied", `Apple verification failed (${res.status}).`);
   const body: any = await res.json();
   const item = body.data?.[0]?.lastTransactions?.[0];
@@ -345,9 +373,63 @@ const INACTIVE_GOOGLE_STATES = new Set([
   "SUBSCRIPTION_STATE_PAUSED",
 ]);
 
-export async function verifyGoogle(purchaseToken: string): Promise<VerifiedReceipt> {
+export async function verifyGoogle(
+  purchaseToken: string,
+  expectedProductId?: string,
+  tokenProvider: () => Promise<string> = googleAccessToken,
+): Promise<VerifiedReceipt> {
   const pkg = process.env.GOOGLE_PACKAGE_NAME;
-  const accessToken = await googleAccessToken();
+  const accessToken = await tokenProvider();
+
+  // One-time consumable Play Credit packs use Google Play's `purchases.products` API
+  // rather than `purchases.subscriptionsv2`.
+  if (expectedProductId && CONSUMABLE_PRODUCTS[expectedProductId]) {
+    const prodRes = await fetch(
+      `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/purchases/products/${encodeURIComponent(expectedProductId)}/tokens/${encodeURIComponent(purchaseToken)}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!prodRes.ok) {
+      throw new HttpsError("permission-denied", `Google product verification failed (${prodRes.status}).`);
+    }
+    const prodBody: any = await prodRes.json();
+    if (
+      prodBody.purchaseType === 0 &&
+      process.env.GOOGLE_ALLOW_TEST_PURCHASES !== "true" &&
+      process.env.NODE_ENV === "production"
+    ) {
+      throw new HttpsError("permission-denied", "Google test purchase rejected in production.");
+    }
+    // purchaseState: 0 = Purchased, 1 = Canceled, 2 = Pending
+    if (prodBody.purchaseState === 2) {
+      throw new HttpsError("failed-precondition", "Google purchase is still pending.");
+    }
+    const revoked = prodBody.purchaseState === 1;
+    if (!revoked && prodBody.acknowledgementState === 0 && prodBody.consumptionState === 0) {
+      try {
+        await fetch(
+          `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/purchases/products/${encodeURIComponent(expectedProductId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({}),
+          },
+        );
+      } catch (ackErr) {
+        console.error("google product acknowledge warning", ackErr);
+      }
+    }
+    return {
+      productId: expectedProductId,
+      expiryMs: revoked ? 0 : Date.now() + 86400_000,
+      uid: prodBody.obfuscatedExternalAccountId,
+      claimKey: String(prodBody.orderId || purchaseToken),
+      revoked,
+    };
+  }
+
   const res = await fetch(
     `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -439,9 +521,16 @@ export const verifyPurchase = onCall({ maxInstances: 20 }, async (req) => {
   if (!receipt) throw new HttpsError("invalid-argument", "receipt is required.");
 
   const result =
-    normalizedPlatform === "apple" ? await verifyApple(receipt) : await verifyGoogle(receipt);
+    normalizedPlatform === "apple"
+      ? await verifyApple(receipt, expectedProductId)
+      : await verifyGoogle(receipt, expectedProductId);
 
   assertReceiptMatchesCaller(result, uid, expectedProductId);
+  const consumable = CONSUMABLE_PRODUCTS[result.productId];
+  if (consumable && result.revoked) {
+    throw new HttpsError("permission-denied", "Consumable purchase was cancelled or refunded.");
+  }
+
   const { alreadyProcessed } = await claimReceiptForUser(
     normalizedPlatform,
     result.claimKey || receipt,
@@ -449,9 +538,8 @@ export const verifyPurchase = onCall({ maxInstances: 20 }, async (req) => {
     result.productId,
   );
 
-  const consumable = CONSUMABLE_PRODUCTS[result.productId];
   if (consumable) {
-    if (!alreadyProcessed && !result.revoked) {
+    if (!alreadyProcessed) {
       await getFirestore()
         .collection("accounts")
         .doc(uid)
@@ -491,30 +579,46 @@ export const appleNotifications = onRequest({ maxInstances: 20 }, async (request
       const db = getFirestore();
       const signedDate = Number(payload.signedDate ?? Date.now());
       const notificationUUID = payload.notificationUUID ? String(payload.notificationUUID) : undefined;
+      const accRef = db.collection("accounts").doc(resolvedUid);
+      const dedupRef = notificationUUID
+        ? db.collection("webhookEvents").doc(`apple_${notificationUUID}`)
+        : null;
 
-      if (notificationUUID) {
-        const dedupRef = db.collection("webhookEvents").doc(`apple_${notificationUUID}`);
-        const existing = await dedupRef.get();
-        if (existing.exists) {
-          response.status(200).send("duplicate");
-          return;
+      const outcome = await db.runTransaction(async (t) => {
+        if (dedupRef) {
+          const existing = await t.get(dedupRef);
+          if (existing.exists) return "duplicate" as const;
         }
-        await dedupRef.set({ uid: resolvedUid, signedDate, receivedAt: FieldValue.serverTimestamp() });
-      }
+        const accSnap = await t.get(accRef);
+        if (dedupRef) {
+          t.set(dedupRef, {
+            uid: resolvedUid,
+            signedDate,
+            receivedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        const lastSigned = Number(accSnap.data()?.lastAppleNotificationAt ?? 0);
+        if (signedDate >= lastSigned) {
+          const active =
+            !revoked &&
+            Number(tx.expiresDate) > Date.now() &&
+            !["EXPIRED", "REFUND", "REVOKE"].includes(payload.notificationType);
+          t.set(
+            accRef,
+            {
+              plan: active ? "premium" : "free",
+              entitlementExpiry: active ? Timestamp.fromMillis(Number(tx.expiresDate)) : null,
+              lastAppleNotificationAt: signedDate,
+            },
+            { merge: true },
+          );
+        }
+        return "ok" as const;
+      });
 
-      const accSnap = await db.collection("accounts").doc(resolvedUid).get();
-      const lastSigned = Number(accSnap.data()?.lastAppleNotificationAt ?? 0);
-      if (signedDate >= lastSigned) {
-        const active =
-          !revoked &&
-          Number(tx.expiresDate) > Date.now() &&
-          !["EXPIRED", "REFUND", "REVOKE"].includes(payload.notificationType);
-        await setEntitlement(
-          resolvedUid,
-          active ? "premium" : "free",
-          active ? Number(tx.expiresDate) : null,
-          { lastAppleNotificationAt: signedDate },
-        );
+      if (outcome === "duplicate") {
+        response.status(200).send("duplicate");
+        return;
       }
     }
     response.status(200).send("ok");
@@ -526,9 +630,12 @@ export const appleNotifications = onRequest({ maxInstances: 20 }, async (request
 
 const pubsubOAuthClient = new OAuth2Client();
 
-async function verifyGooglePubSubJwt(authHeader: string | undefined): Promise<void> {
+export async function verifyGooglePubSubJwt(authHeader: string | undefined): Promise<void> {
   const audience = process.env.GOOGLE_PUBSUB_AUDIENCE;
-  const requireOidc = Boolean(audience) || process.env.GOOGLE_REQUIRE_PUBSUB_OIDC === "true";
+  const requireOidc =
+    Boolean(audience) ||
+    process.env.GOOGLE_REQUIRE_PUBSUB_OIDC === "true" ||
+    (process.env.NODE_ENV === "production" && process.env.GOOGLE_REQUIRE_PUBSUB_OIDC !== "false");
   if (!requireOidc) return;
   if (!authHeader?.startsWith("Bearer ")) {
     throw new Error("Missing Pub/Sub OIDC Bearer token");
@@ -544,7 +651,17 @@ async function verifyGooglePubSubJwt(authHeader: string | undefined): Promise<vo
 export const googleNotifications = onRequest({ maxInstances: 20 }, async (request, response) => {
   try {
     await verifyGooglePubSubJwt(request.headers.authorization);
-    const msg = b64urlJson(request.body.message.data);
+    const pubsubMessage = request.body?.message;
+    const msg = b64urlJson(pubsubMessage.data);
+    if (
+      process.env.GOOGLE_PACKAGE_NAME &&
+      msg?.packageName &&
+      msg.packageName !== process.env.GOOGLE_PACKAGE_NAME
+    ) {
+      response.status(400).send("package mismatch");
+      return;
+    }
+    const messageId = pubsubMessage?.messageId ? String(pubsubMessage.messageId) : undefined;
     const token = msg.subscriptionNotification?.purchaseToken;
     if (token) {
       const v = await verifyGoogle(token);
@@ -554,8 +671,35 @@ export const googleNotifications = onRequest({ maxInstances: 20 }, async (reques
       }
       const resolvedUid = await resolveAccountUid(v.uid, "google", token);
       if (resolvedUid) {
+        const db = getFirestore();
+        const accRef = db.collection("accounts").doc(resolvedUid);
+        const dedupRef = messageId
+          ? db.collection("webhookEvents").doc(`google_${messageId}`)
+          : null;
         const active = !v.revoked && v.expiryMs > Date.now();
-        await setEntitlement(resolvedUid, active ? "premium" : "free", active ? v.expiryMs : null);
+        const duplicate = await db.runTransaction(async (t) => {
+          if (dedupRef) {
+            const seen = await t.get(dedupRef);
+            if (seen.exists) return true;
+            t.set(dedupRef, {
+              uid: resolvedUid,
+              receivedAt: FieldValue.serverTimestamp(),
+            });
+          }
+          t.set(
+            accRef,
+            {
+              plan: active ? "premium" : "free",
+              entitlementExpiry: active ? Timestamp.fromMillis(v.expiryMs) : null,
+            },
+            { merge: true },
+          );
+          return false;
+        });
+        if (duplicate) {
+          response.status(200).send("duplicate");
+          return;
+        }
       }
     }
     response.status(200).send("ok");

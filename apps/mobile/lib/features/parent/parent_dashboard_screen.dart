@@ -633,7 +633,8 @@ class ParentDashboardScreen extends ConsumerWidget {
             if (children.isNotEmpty)
               ref.watch(libraryProvider).maybeWhen(
                     data: (repo) {
-                      final active = children.first;
+                      final active =
+                          ref.watch(activeChildProvider) ?? children.first;
                       final mastery = computeSubjectMastery(
                         items: repo.all,
                         records: store.reviewRecords(active.id),
@@ -649,101 +650,166 @@ class ParentDashboardScreen extends ConsumerWidget {
             _LearningComfortCard(),
             if (children.isNotEmpty) ...[
               const SizedBox(height: 12),
-              ParentAnalyticsCard(
-                childName: children.first.nickname,
-                attempts: store.attemptHistory(children.first.id),
-                records: store.reviewRecords(children.first.id),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final active = children.first;
-                  final due = store
-                      .reviewRecords(active.id)
-                      .where((r) => r.reps < 3)
-                      .take(5)
-                      .toList();
-                  final worksheetLines = [
-                    if (due.isEmpty)
-                      '10-minute story read-along + 5 addition facts (1-10)'
-                    else
-                      for (final r in due)
-                        '${r.subject} (Stage ${r.stage}): ${r.itemId}',
-                  ];
-                  final pdfBytes = buildPracticePdfBytes(
-                    title: 'Watoto Practice Sheet - ${active.nickname}',
-                    lines: worksheetLines,
-                  );
-                  final lines = [
-                    'Watoto Practice Sheet — ${active.nickname}',
-                    for (final l in worksheetLines) '• $l',
-                    '',
-                    'PDF ready (${pdfBytes.length} bytes)',
-                  ].join('\n');
-                  Clipboard.setData(ClipboardData(text: lines));
-                  showDialog<void>(
-                    context: context,
-                    builder: (_) => AlertDialog(
-                      title: const Text('Printable Practice Sheet'),
-                      content: SelectableText(lines),
-                      actions: [
-                        FilledButton.tonalIcon(
-                          onPressed: () async {
-                            final certBytes = buildAchievementCertificatePdfBytes(
-                              childName: active.nickname,
-                              xp: store.xpFor(active.id),
-                              streakDays: store.streakFor(active.id),
-                              masteredLabels: {
-                                for (final r in store.reviewRecords(active.id))
-                                  if (r.reps >= 2) r.subject,
-                              }.toList(),
-                            );
-                            final saved = await saveOrDownloadPdf(
-                              bytes: certBytes,
-                              filename:
-                                  'watoto_certificate_${active.nickname.toLowerCase()}.pdf',
-                            );
-                            if (!context.mounted) return;
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Certificate saved: $saved')),
-                            );
-                          },
-                          icon: const Icon(Icons.workspace_premium_rounded),
-                          label: const Text('Certificate PDF'),
+              Builder(
+                builder: (context) {
+                  final active =
+                      ref.watch(activeChildProvider) ?? children.first;
+                  final lang = Localizations.localeOf(context).languageCode;
+                  String tr(String en, String sw, String fr) => switch (lang) {
+                    'sw' => sw,
+                    'fr' => fr,
+                    _ => en,
+                  };
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ParentAnalyticsCard(
+                        childName: active.nickname,
+                        attempts: store.attemptHistory(active.id),
+                        records: store.reviewRecords(active.id),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          final due = store
+                              .reviewRecords(active.id)
+                              .where((r) => r.reps < 3)
+                              .take(5)
+                              .toList();
+                          final worksheetLines = [
+                            if (due.isEmpty)
+                              tr(
+                                '10-minute story read-along + 5 addition facts (1-10)',
+                                'Dakika 10 kusoma hadithi pamoja + maswali 5 ya kujumlisha (1-10)',
+                                '10 min de lecture partagée + 5 additions (1-10)',
+                              )
+                            else
+                              for (final r in due)
+                                '${r.subject} (Stage ${r.stage}): ${r.itemId}',
+                          ];
+                          final pdfBytes = buildPracticePdfBytes(
+                            title: 'Watoto Practice Sheet - ${active.nickname}',
+                            lines: worksheetLines,
+                          );
+                          final lines = [
+                            '${tr('Watoto Practice Sheet', 'Karatasi ya Mazoezi ya Watoto', 'Fiche d’exercices Watoto')} — ${active.nickname}',
+                            for (final l in worksheetLines) '• $l',
+                            '',
+                            'PDF (${pdfBytes.length} bytes)',
+                          ].join('\n');
+                          Clipboard.setData(ClipboardData(text: lines));
+                          showDialog<void>(
+                            context: context,
+                            builder: (_) => AlertDialog(
+                              title: Text(
+                                tr(
+                                  'Printable Practice Sheet',
+                                  'Karatasi ya Mazoezi ya Kuchapisha',
+                                  'Fiche d’exercices imprimable',
+                                ),
+                              ),
+                              content: SelectableText(lines),
+                              actions: [
+                                FilledButton.tonalIcon(
+                                  onPressed: () async {
+                                    final certBytes =
+                                        buildAchievementCertificatePdfBytes(
+                                          childName: active.nickname,
+                                          xp: store.xpFor(active.id),
+                                          streakDays: store.streakFor(
+                                            active.id,
+                                          ),
+                                          masteredLabels: {
+                                            for (final r in store.reviewRecords(
+                                              active.id,
+                                            ))
+                                              if (r.reps >= 2) r.subject,
+                                          }.toList(),
+                                        );
+                                    final saved = await saveOrDownloadPdf(
+                                      bytes: certBytes,
+                                      filename:
+                                          'watoto_certificate_${active.nickname.toLowerCase()}.pdf',
+                                    );
+                                    if (!context.mounted) return;
+                                    Navigator.pop(context);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${tr('Certificate saved', 'Cheti kimehifadhiwa', 'Certificat enregistré')}: $saved',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.workspace_premium_rounded,
+                                  ),
+                                  label: Text(
+                                    tr(
+                                      'Certificate PDF',
+                                      'Cheti PDF',
+                                      'Certificat PDF',
+                                    ),
+                                  ),
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: () async {
+                                    final saved = await saveOrDownloadPdf(
+                                      bytes: pdfBytes,
+                                      filename:
+                                          'watoto_practice_${active.nickname.toLowerCase()}.pdf',
+                                    );
+                                    if (!context.mounted) return;
+                                    Navigator.pop(context);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${tr('PDF saved', 'PDF imehifadhiwa', 'PDF enregistré')}: $saved',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.download_rounded),
+                                  label: Text(
+                                    tr(
+                                      'Download PDF',
+                                      'Pakua PDF',
+                                      'Télécharger le PDF',
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: Text(l10n.done),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.print_rounded),
+                        label: Text(
+                          tr(
+                            'Generate Printable Practice Sheet',
+                            'Tengeneza Karatasi ya Mazoezi ya Kuchapisha',
+                            'Générer une fiche d’exercices imprimable',
+                          ),
                         ),
-                        FilledButton.tonalIcon(
-                          onPressed: () async {
-                            final saved = await saveOrDownloadPdf(
-                              bytes: pdfBytes,
-                              filename:
-                                  'watoto_practice_${active.nickname.toLowerCase()}.pdf',
-                            );
-                            if (!context.mounted) return;
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('PDF saved: $saved')),
-                            );
-                          },
-                          icon: const Icon(Icons.download_rounded),
-                          label: const Text('Download PDF'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/classroom'),
+                        icon: const Icon(Icons.school_rounded),
+                        label: Text(
+                          tr(
+                            'Teacher / Classroom Mode',
+                            'Hali ya Mwalimu / Darasani',
+                            'Mode Enseignant / Classe',
+                          ),
                         ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Done'),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   );
                 },
-                icon: const Icon(Icons.print_rounded),
-                label: const Text('Generate Printable Practice Sheet'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => context.push('/classroom'),
-                icon: const Icon(Icons.school_rounded),
-                label: const Text('Teacher / Classroom Mode'),
               ),
             ],
             const SizedBox(height: 16),
@@ -884,7 +950,9 @@ class ParentDashboardScreen extends ConsumerWidget {
             ),
             if (children.isNotEmpty) ...[
               const SizedBox(height: 16),
-              _AiParentCoachCard(child: children.first),
+              _AiParentCoachCard(
+                child: ref.watch(activeChildProvider) ?? children.first,
+              ),
             ],
             const Divider(height: 32),
             Text(l10n.screenTime, style: _section),

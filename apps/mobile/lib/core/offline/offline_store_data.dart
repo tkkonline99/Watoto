@@ -124,8 +124,10 @@ extension OfflineStoreData on OfflineStore {
     }
     final stats = <String, int>{};
     for (final k in _stats.keys) {
-      final v = _stats.get(k as String);
-      if (v != null) stats[k] = v;
+      final key = k as String;
+      if (OfflineStore._backupExcludedStatKeys.contains(key)) continue;
+      final v = _stats.get(key);
+      if (v != null) stats[key] = v;
     }
     return {
       'format': 'watoto.backup',
@@ -185,6 +187,7 @@ extension OfflineStoreData on OfflineStore {
     }
     // Counters merge by max so a restore never subtracts.
     for (final e in stats.entries) {
+      if (OfflineStore._backupExcludedStatKeys.contains(e.key)) continue;
       final value = (e.value as num?)?.toInt();
       if (value == null) continue;
       final current = _stats.get(e.key) ?? 0;
@@ -199,11 +202,16 @@ extension OfflineStoreData on OfflineStore {
   /// Soft-delete a child profile and all per-child learning keys on device.
   Future<void> deleteChild(String childId) async {
     await _account.delete('child:$childId');
-    final accountKeys = _account.keys
-        .where((k) => (k as String).contains(childId))
-        .toList();
+    final accountKeys = _account.keys.where((k) {
+      final key = k as String;
+      return key.endsWith(':$childId') || key.contains(':$childId:');
+    }).toList();
     for (final k in accountKeys) {
       await _account.delete(k);
+    }
+    if (children.isEmpty) {
+      await _account.delete('savanna_habitat_v1');
+      await _account.delete('creative_gallery_v1');
     }
     final progressKeys = _progress.keys
         .where((k) => (k as String).contains(':$childId:'))
@@ -211,11 +219,15 @@ extension OfflineStoreData on OfflineStore {
     await _progress.deleteAll(progressKeys);
     final statKeys = _stats.keys.where((k) {
       final key = k as String;
-      return key.endsWith(':$childId') || key.contains(':$childId');
+      return key.endsWith(':$childId') || key.contains(':$childId:');
     }).toList();
     await _stats.deleteAll(statKeys);
     final childOps = pendingOps
-        .where((op) => op.payload['childId'] == childId)
+        .where(
+          (op) =>
+              op.payload['childId'] == childId ||
+              op.payload['profileId'] == childId,
+        )
         .map((op) => op.clientOpId)
         .toList();
     if (childOps.isNotEmpty) {
@@ -227,11 +239,18 @@ extension OfflineStoreData on OfflineStore {
     await enqueueCustomSync('profile_delete', {'profileId': childId});
   }
 
-  /// Factory-reset local learning data for all children (keeps PIN/account).
+  /// Factory-reset local learning data for all children (keeps PIN/account and
+  /// paid Play Credits).
   Future<void> eraseAllLearningData() async {
+    final savedCredits = _stats.get('playCredits');
     await _progress.clear();
     await _queue.clear();
     await _stats.clear();
+    if (savedCredits != null && savedCredits > 0) {
+      await _stats.put('playCredits', savedCredits);
+    }
+    await _account.delete('savanna_habitat_v1');
+    await _account.delete('creative_gallery_v1');
     for (final child in children) {
       final id = child.id;
       for (final prefix in [
@@ -260,6 +279,8 @@ extension OfflineStoreData on OfflineStore {
         'cheer:',
         'streakShieldWeek:',
         'streakShieldUsedAt:',
+        'savanna_habitat_v1:',
+        'creative_gallery_v1:',
       ]) {
         final keys = _account.keys
             .where((k) => (k as String).startsWith('$prefix$id'))

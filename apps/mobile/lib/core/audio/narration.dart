@@ -648,10 +648,22 @@ class NarrationController extends Notifier<bool> {
     bool isCurrent() => generation == _generation;
     isSpeaking.value = true;
     try {
+      // Silence any prior VO clip or TTS utterance before starting the new line.
+      try {
+        await _voBackend.stop();
+      } catch (_) {}
+      try {
+        await _tts?.stop();
+      } catch (_) {}
+      if (!isCurrent()) return;
+
       // 1. Prefer a bundled offline neural voiceover MP3 when present.
       final voAsset = resolveVoAsset(langCode, audioKey, _bundledVoAssets);
       if (voAsset != null) {
-        await _voBackend.play(voAsset, 1.0);
+        await Future.any<void>([
+          _voBackend.playVoAsset(voAsset, 1.0),
+          replaced,
+        ]);
         return;
       }
 
@@ -660,7 +672,10 @@ class NarrationController extends Notifier<bool> {
           .read(voicePackServiceProvider)
           .resolveDownloadedClip(langCode, audioKey);
       if (downloadedClip != null) {
-        await _voBackend.playFile(downloadedClip, 1.0);
+        await Future.any<void>([
+          _voBackend.playFile(downloadedClip, 1.0),
+          replaced,
+        ]);
         return;
       }
 

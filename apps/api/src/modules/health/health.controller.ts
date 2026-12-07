@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 @Controller()
@@ -15,6 +15,9 @@ export class HealthController {
   @Get('ready')
   async ready(): Promise<{ status: string; db: string }> {
     const db = await this.prisma.isHealthy();
-    return { status: db ? 'ok' : 'degraded', db: db ? 'ok' : 'down' };
+    if (!db) {
+      throw new ServiceUnavailableException({ status: 'degraded', db: 'down' });
+    }
+    return { status: 'ok', db: 'ok' };
   }
 }

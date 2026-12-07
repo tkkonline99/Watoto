@@ -74,7 +74,8 @@ class LibraryPlayScreen extends ConsumerWidget {
             appBar: AppBar(
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => context.pop(),
+                onPressed: () =>
+                    context.canPop() ? context.pop() : context.go('/'),
               ),
             ),
             body: Center(
@@ -171,11 +172,40 @@ class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
     if (_allowed) return widget.child;
 
     final creditsState = ref.watch(playCreditsProvider);
+    final lang = ref.watch(localeProvider).languageCode;
+    final titleText = switch (lang) {
+      'sw' => 'Kikomo cha Michezo ya Kila Siku Kimefikiwa',
+      'fr' => 'Limite quotidienne de jeux atteinte',
+      _ => 'Daily Play Limit Reached',
+    };
+    final bodyText = switch (lang) {
+      'sw' =>
+        'Umecheza michezo ${creditsState.playsUsedToday} kati ya ${creditsState.dailyLimit} ya bure leo. Mwombe mtu mzima Mikopo ya Kucheza ili uendelee!',
+      'fr' =>
+        'Tu as joué à ${creditsState.playsUsedToday} jeux gratuits sur ${creditsState.dailyLimit} aujourd’hui. Demande des crédits de jeu à un adulte pour continuer !',
+      _ =>
+        'You have played ${creditsState.playsUsedToday} of ${creditsState.dailyLimit} free games today. Ask a grown-up for Play Credits to keep playing!',
+    };
+    final creditsBtnText = switch (lang) {
+      'sw' => 'Pata Mikopo ya Kucheza (Mwombe Mzazi)',
+      'fr' => 'Obtenir des crédits de jeu (Demander à un adulte)',
+      _ => 'Get Play Credits (Ask a Grown-Up)',
+    };
+    final planBtnText = switch (lang) {
+      'sw' => 'Mpango wa Mwezi Usio na Kikomo (Mwombe Mzazi)',
+      'fr' => 'Forfait mensuel illimité (Demander à un adulte)',
+      _ => 'Unlimited Monthly Plan (Ask a Grown-Up)',
+    };
+    final homeBtnText = switch (lang) {
+      'sw' => 'Rudi Nyumbani',
+      'fr' => 'Retour à l’accueil',
+      _ => 'Back to Home',
+    };
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
       ),
       body: Center(
@@ -186,10 +216,10 @@ class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
             children: [
               const Text('🎟️', style: TextStyle(fontSize: 52)),
               const SizedBox(height: 12),
-              const Text(
-                'Daily Play Limit Reached',
+              Text(
+                titleText,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'Baloo2',
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
@@ -198,7 +228,7 @@ class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
               ),
               const SizedBox(height: 8),
               Text(
-                'You have played ${creditsState.playsUsedToday} of ${creditsState.dailyLimit} free games today. Ask a grown-up for Play Credits to keep playing!',
+                bodyText,
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 15, height: 1.4),
               ),
@@ -207,19 +237,19 @@ class _PlayAllowanceGateState extends ConsumerState<_PlayAllowanceGate> {
                 onPressed: () => context.go(
                   gateWithReturn('/credits', '/play/${widget.item.id}'),
                 ),
-                child: const Text('Get Play Credits (Ask a Grown-Up)'),
+                child: Text(creditsBtnText),
               ),
               const SizedBox(height: 10),
               FilledButton.tonal(
                 onPressed: () => context.go(
                   gateWithReturn('/paywall', '/play/${widget.item.id}'),
                 ),
-                child: const Text('Unlimited Monthly Plan (Ask a Grown-Up)'),
+                child: Text(planBtnText),
               ),
               const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: () => context.go('/'),
-                child: const Text('Back to Home'),
+                child: Text(homeBtnText),
               ),
             ],
           ),
@@ -296,11 +326,13 @@ class _LessonViewState extends ConsumerState<_LessonView> {
   /// Held directly rather than read through `ref` in [dispose], where the
   /// element is already torn down and `ref.read` throws.
   late final AnalyticsService _analytics;
+  late final NarrationController _narration;
 
   @override
   void initState() {
     super.initState();
     _analytics = ref.read(analyticsProvider);
+    _narration = ref.read(narrationProvider.notifier);
     _analytics.log(AnalyticsEvents.activityStart, {
       'stage': widget.item.stage,
       'type': widget.item.type.name,
@@ -312,6 +344,7 @@ class _LessonViewState extends ConsumerState<_LessonView> {
   @override
   void dispose() {
     _autoAdvance?.cancel();
+    unawaited(_narration.stop());
     // Leaving before the celebration is the drop-off signal: which step and
     // how far in tells us where activities lose children.
     if (!_done) {
@@ -422,6 +455,7 @@ class _LessonViewState extends ConsumerState<_LessonView> {
 
   /// Banks the completion once the lesson (and its recap, if any) is done.
   void _finishLesson() {
+    if (_done) return;
     _elapsed.stop();
     setState(() {
       _inRecap = false;
@@ -686,7 +720,7 @@ class _LessonViewState extends ConsumerState<_LessonView> {
         assist: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.item.reading)
+            if (widget.item.reading && loc.lang == 'en')
               if (RegExp(r"'([A-Za-z]{2,5})'").firstMatch(narrationEn)?.group(1)
                   case final blendWord?) ...[
                 OutlinedButton.icon(
@@ -726,7 +760,13 @@ class _LessonViewState extends ConsumerState<_LessonView> {
                   );
                 },
                 icon: const Icon(Icons.calculate_rounded),
-                label: const Text('Explore with Math Tool'),
+                label: Text(
+                  switch (loc.lang) {
+                    'sw' => 'Chunguza kwa Zana ya Hesabu',
+                    'fr' => 'Explorer avec l’outil de maths',
+                    _ => 'Explore with Math Tool',
+                  },
+                ),
               ),
               const SizedBox(height: 8),
             ],

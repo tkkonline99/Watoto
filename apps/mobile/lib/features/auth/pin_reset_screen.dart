@@ -74,7 +74,7 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.pinResetSuccess)),
       );
-      context.go('/parent/unlock');
+      _exit();
     } catch (e) {
       setState(() {
         _error = storeErrorText(l10n, e, fallback: l10n.pinResetFailed);
@@ -82,6 +82,15 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _exit() {
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    final authed = ref.read(sessionProvider).authenticated;
+    context.go(authed ? '/parent/unlock' : '/login');
   }
 
   @override
@@ -92,7 +101,7 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
     return SavannaScaffold(
       topRight: IconButton(
         icon: const Icon(Icons.close, color: WatotoColors.deep),
-        onPressed: () => context.go('/parent/unlock'),
+        onPressed: _exit,
       ),
       child: Center(
         child: SingleChildScrollView(

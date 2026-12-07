@@ -78,10 +78,14 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                 children: [
                   const Text('🦒', style: TextStyle(fontSize: 48)),
                   const SizedBox(height: 12),
-                  const Text(
-                    'For a Different Age Group',
+                  Text(
+                    switch (lang) {
+                      'sw' => 'Kwa Kikundi Kingine cha Umri',
+                      'fr' => 'Pour une autre tranche d’âge',
+                      _ => 'For a Different Age Group',
+                    },
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'Baloo2',
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -89,14 +93,26 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'This subject is outside your profile’s age stage.',
+                  Text(
+                    switch (lang) {
+                      'sw' =>
+                        'Somo hili liko nje ya hatua ya umri wa wasifu wako.',
+                      'fr' =>
+                        'Cette matière ne correspond pas à la tranche d’âge de ton profil.',
+                      _ => 'This subject is outside your profile’s age stage.',
+                    },
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => context.go('/'),
-                    child: const Text('Back to My Subjects'),
+                    child: Text(
+                      switch (lang) {
+                        'sw' => 'Rudi kwenye Masomo Yangu',
+                        'fr' => 'Retour à mes matières',
+                        _ => 'Back to My Subjects',
+                      },
+                    ),
                   ),
                 ],
               ),

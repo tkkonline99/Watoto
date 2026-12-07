@@ -84,10 +84,19 @@ class OfflineStore {
     'pwResetSalt',
     'pwResetExp',
     'pwResetEmail',
+    'pwResetFails',
+    'plan',
+    'entitlementExpiry',
+    'hadPremium',
+    'premiumSource',
     'loggedIn',
     'deviceId',
     'analyticsLog',
     'crashLog',
+  };
+
+  static const _backupExcludedStatKeys = {
+    'playCredits',
   };
 
 

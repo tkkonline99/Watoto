@@ -80,15 +80,38 @@ class VoicePackService {
     http.Client? httpClient,
     Future<Directory> Function()? baseDirProvider,
     this.baseUrl = defaultVoicePackBaseUrl,
-  }) : _http = httpClient ?? http.Client(),
+  }) : _ownsHttpClient = httpClient == null,
+       _http = httpClient ?? http.Client(),
        _baseDirProvider = baseDirProvider ?? getApplicationSupportDirectory {
     _store = store;
   }
 
   late final OfflineStore _store;
+  final bool _ownsHttpClient;
   final http.Client _http;
   final Future<Directory> Function() _baseDirProvider;
   final String baseUrl;
+
+  static final Set<String> _allowedLangs = {
+    for (final e in voicePackCatalog) e.langCode,
+  };
+  static final RegExp _safeAudioKeyRe = RegExp(r'^[A-Za-z0-9._-]+$');
+
+  static bool _isValidLangCode(String langCode) =>
+      _allowedLangs.contains(langCode);
+
+  static bool _isSafeAudioKey(String key) =>
+      key.isNotEmpty &&
+      !key.contains('..') &&
+      !key.contains('/') &&
+      !key.contains('\\') &&
+      _safeAudioKeyRe.hasMatch(key);
+
+  void dispose() {
+    if (_ownsHttpClient) {
+      _http.close();
+    }
+  }
 
   Directory? _cachedRootDir;
   final Map<String, Set<String>> _installedKeys = {};
@@ -137,9 +160,11 @@ class VoicePackService {
     bool allowEnglishFallback = false,
   }) {
     if (kIsWeb || audioKey == null || audioKey.trim().isEmpty) return null;
+    if (!_isValidLangCode(langCode)) return null;
     final root = _cachedRootDir;
     if (root == null) return null;
     final key = audioKey.trim().replaceFirst(RegExp(r'\.mp3$'), '');
+    if (!_isSafeAudioKey(key)) return null;
 
     String? checkLang(String lang) {
       final known = _installedKeys[lang];
@@ -200,6 +225,9 @@ class VoicePackService {
     if (kIsWeb) {
       throw UnsupportedError('Offline voice packs are not supported on Web.');
     }
+    if (!_isValidLangCode(langCode)) {
+      throw ArgumentError.value(langCode, 'langCode', 'Unsupported language');
+    }
     if (_downloading.contains(langCode)) {
       return installedClipCount(langCode);
     }
@@ -247,6 +275,7 @@ class VoicePackService {
 
   /// Deletes all extracted MP3 files for [langCode] and marks it uninstalled.
   Future<void> removePack(String langCode) async {
+    if (!_isValidLangCode(langCode)) return;
     _installedKeys.remove(langCode);
     await _store.setVoicePackInstalled(langCode, installed: false);
     if (kIsWeb) return;
@@ -284,22 +313,39 @@ class VoicePackService {
 }
 
 Set<String> _extractMp3Archive(Uint8List bytes, String langDirPath) {
+  const maxExtractedFiles = 15000;
+  const maxSingleFileBytes = 25 * 1024 * 1024; // 25 MB
+  const maxTotalExtractedBytes = 350 * 1024 * 1024; // 350 MB
+
   final archive = ZipDecoder().decodeBytes(bytes);
   final langDir = Directory(langDirPath);
   if (!langDir.existsSync()) {
     langDir.createSync(recursive: true);
   }
   final extractedKeys = <String>{};
+  var totalBytes = 0;
   for (final file in archive.files) {
     if (!file.isFile) continue;
+    if (extractedKeys.length >= maxExtractedFiles) {
+      throw const FormatException('Voice pack archive exceeds maximum clip count.');
+    }
     final normalized = file.name.replaceAll('\\', '/');
     if (normalized.contains('..')) continue; // guard against zip-slip
     final baseName = normalized.split('/').last;
     if (!baseName.toLowerCase().endsWith('.mp3')) continue;
-    final outFile = File('${langDir.path}/$baseName');
+    final stem = baseName.substring(0, baseName.length - 4);
+    if (!VoicePackService._isSafeAudioKey(stem)) continue;
     final content = file.content as List<int>;
+    if (content.length > maxSingleFileBytes) {
+      throw const FormatException('Voice pack clip exceeds maximum allowed size.');
+    }
+    totalBytes += content.length;
+    if (totalBytes > maxTotalExtractedBytes) {
+      throw const FormatException('Voice pack archive exceeds maximum extracted size.');
+    }
+    final outFile = File('${langDir.path}/$baseName');
     outFile.writeAsBytesSync(content);
-    extractedKeys.add(baseName.substring(0, baseName.length - 4));
+    extractedKeys.add(stem);
   }
   return extractedKeys;
 }
@@ -310,5 +356,7 @@ final voicePackTickProvider = StateProvider<int>((_) => 0);
 
 final voicePackServiceProvider = Provider<VoicePackService>((ref) {
   final store = ref.watch(offlineStoreProvider);
-  return VoicePackService(store: store);
+  final svc = VoicePackService(store: store);
+  ref.onDispose(svc.dispose);
+  return svc;
 });

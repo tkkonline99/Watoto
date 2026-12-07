@@ -170,11 +170,19 @@ class _SingAlongSheetState extends ConsumerState<SingAlongSheet> {
   int _songIndex = 0;
   int _activeLine = 0;
   String? _langOverride;
+  late final NarrationController _narration;
 
   @override
   void initState() {
     super.initState();
+    _narration = ref.read(narrationProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) => _singLine(0));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
   }
 
   String _currentLang() =>
@@ -259,7 +267,11 @@ class _SingAlongSheetState extends ConsumerState<SingAlongSheet> {
                       ),
                     ),
                   IconButton(
-                    tooltip: 'Close',
+                    tooltip: switch (lang) {
+                      'sw' => 'Funga',
+                      'fr' => 'Fermer',
+                      _ => 'Close',
+                    },
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),
                   ),
@@ -337,7 +349,13 @@ class _SingAlongSheetState extends ConsumerState<SingAlongSheet> {
                 key: const ValueKey('sing-all-button'),
                 onPressed: () => unawaited(_singAll()),
                 icon: const Icon(Icons.queue_music_rounded),
-                label: const Text('Sing Full Song 🎵'),
+                label: Text(
+                  switch (lang) {
+                    'sw' => 'Imba Wimbo Mzima 🎵',
+                    'fr' => 'Chanter toute la chanson 🎵',
+                    _ => 'Sing Full Song 🎵',
+                  },
+                ),
               ),
             ],
           ),

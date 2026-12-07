@@ -37,12 +37,19 @@ service cloud.firestore {
                     && !incoming().keys().hasAny([
                       'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'lastAppleNotificationAt'
                     ]);
-      // updates: client may change only safe profile/settings fields, never entitlement/lifecycle
+      // updates: client may change only safe profile/settings fields, never entitlement/lifecycle.
+      // Email is immutable once set, but may be attached once when upgrading an anonymous account doc.
       allow update: if isOwner(uid)
                     && !request.resource.data.diff(resource.data).affectedKeys()
                           .hasAny([
-                            'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'email', 'lastAppleNotificationAt'
-                          ]);
+                            'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'lastAppleNotificationAt'
+                          ])
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
+                        || (!('email' in resource.data)
+                            && incoming().email is string
+                            && incoming().email.size() >= 3
+                            && incoming().email.size() <= 254
+                            && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)));
       allow delete: if false; // deletion is handled by the requestAccountDeletion function
 
       // ---- child profiles (minimal, parent-created) ----
@@ -118,7 +125,8 @@ service cloud.firestore {
       // Student check-ins (no child PII; nickname + completedCount only)
       match /roster/{studentId} {
         function isClassroomOwner() {
-          return get(/databases/$(database)/documents/classrooms/$(classCode)).data.ownerUid == request.auth.uid;
+          return exists(/databases/$(database)/documents/classrooms/$(classCode))
+                 && get(/databases/$(database)/documents/classrooms/$(classCode)).data.ownerUid == request.auth.uid;
         }
         function validRosterEntry() {
           return incoming().accountUid == request.auth.uid
@@ -128,12 +136,13 @@ service cloud.firestore {
                  && (!('completedCount' in incoming()) || (incoming().completedCount is int && incoming().completedCount >= 0))
                  && incoming().keys().size() <= 8;
         }
-        allow read: if signedIn() && (existing().accountUid == request.auth.uid || isClassroomOwner());
+        allow read: if signedIn() && ((resource != null && existing().accountUid == request.auth.uid) || isClassroomOwner());
         allow create: if signedIn() && validRosterEntry();
         allow update: if signedIn()
+                      && resource != null
                       && existing().accountUid == request.auth.uid
                       && validRosterEntry();
-        allow delete: if signedIn() && (existing().accountUid == request.auth.uid || isClassroomOwner());
+        allow delete: if signedIn() && ((resource != null && existing().accountUid == request.auth.uid) || isClassroomOwner());
       }
     }
 

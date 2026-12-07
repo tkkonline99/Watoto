@@ -63,8 +63,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final back = returnTo(context);
     if (back != null) {
       context.go(back);
-    } else {
+    } else if (context.canPop()) {
       context.pop(true);
+    } else {
+      context.go('/parent');
     }
   }
 
@@ -91,14 +93,22 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final premium = ref.watch(isPremiumProvider);
-    final sandbox = ref.watch(entitlementServiceProvider).isSandbox;
+    final svc = ref.watch(entitlementServiceProvider);
+    final sandbox = svc.isSandbox;
+    final unconfigured = svc.isUnconfigured;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.premiumTitle),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => context.pop(false),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop(false);
+            } else {
+              context.go(returnTo(context) ?? '/parent');
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -140,7 +150,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, color: Colors.black45),
               ),
-            ] else ...[
+            ] else if (unconfigured) ...[
               const SizedBox(height: 8),
               // A store build whose billing is not wired up yet. This used to
               // tell the *parent* to "use a debug build or ALLOW_SANDBOX_IAP";

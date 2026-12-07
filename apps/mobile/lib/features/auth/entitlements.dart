@@ -16,6 +16,7 @@ import '../../core/config/publish_config.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../firebase/firebase_bootstrap.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'auth_service.dart';
 import 'iap_bridge.dart';
 
 /// Product ids — must match `backend/products.json` and store consoles.
@@ -171,13 +172,27 @@ class EntitlementService {
     this._store, {
     PurchaseBridge? bridge,
     this.verifier,
+    this.accountTokenProvider,
   }) : _bridge = bridge ?? productionAwarePurchaseBridge();
 
   final OfflineStore _store;
   final PurchaseBridge _bridge;
   final ReceiptVerifier? verifier;
+  final String Function()? accountTokenProvider;
 
   bool get isSandbox => _bridge is SandboxPurchaseBridge;
+  bool get isUnconfigured => _bridge is UnconfiguredPurchaseBridge;
+
+  String _resolveAccountToken(String? explicit) {
+    if (explicit != null && explicit.trim().isNotEmpty) {
+      return explicit.trim();
+    }
+    final fromProvider = accountTokenProvider?.call();
+    if (fromProvider != null && fromProvider.trim().isNotEmpty) {
+      return fromProvider.trim();
+    }
+    return _store.deviceId;
+  }
 
   Entitlement get current {
     final raw = _store.entitlementRaw;
@@ -190,7 +205,7 @@ class EntitlementService {
 
   /// Subscribe (parent-only). Sandbox writes local premium for 30 days.
   Future<Entitlement> subscribe(String productId, {String? accountToken}) async {
-    final token = accountToken ?? 'local';
+    final token = _resolveAccountToken(accountToken);
     final purchase = await _bridge.buy(productId, token);
     // Real path: call Cloud Function verifyPurchase with purchase.receipt.
     // Sandbox path: grant local premium only when sandbox bridge is active.
@@ -231,7 +246,7 @@ class EntitlementService {
   }
 
   Future<Entitlement> restore({String? accountToken}) async {
-    final token = accountToken ?? 'local';
+    final token = _resolveAccountToken(accountToken);
     final purchase = await _bridge.restore(token);
     if (purchase == null) return current;
     if (purchase.platform == 'sandbox' && sandboxIapEnabled) {
@@ -245,9 +260,11 @@ class EntitlementService {
       return current;
     }
     if (verifier != null) {
+      // Pass empty productId during restore so both monthly and annual
+      // subscription receipts pass server verification without mismatch.
       final verified = await verifier!(
         platform: purchase.platform,
-        productId: premiumMonthlyId,
+        productId: '',
         receipt: purchase.receipt,
         accountToken: token,
       );
@@ -285,8 +302,13 @@ class EntitlementService {
 }
 
 final entitlementServiceProvider = Provider<EntitlementService>(
-  (ref) => EntitlementService(
-    ref.watch(offlineStoreProvider),
-    verifier: isFirebaseInitialized ? verifyStoreReceiptCallable : null,
-  ),
+  (ref) {
+    final store = ref.watch(offlineStoreProvider);
+    final auth = ref.watch(authServiceProvider);
+    return EntitlementService(
+      store,
+      verifier: isFirebaseInitialized ? verifyStoreReceiptCallable : null,
+      accountTokenProvider: () => auth.current?.uid ?? store.deviceId,
+    );
+  },
 );

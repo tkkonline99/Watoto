@@ -80,6 +80,12 @@ class LocalNotificationScheduler implements ReminderScheduler {
             AndroidFlutterLocalNotificationsPlugin>();
         return await android?.requestNotificationsPermission() ?? false;
       }
+      if (Platform.isMacOS) {
+        final macos = _plugin.resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin>();
+        return await macos?.requestPermissions(alert: true, sound: true) ??
+            false;
+      }
       final darwin = _plugin.resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin>();
       return await darwin?.requestPermissions(alert: true, sound: true) ??

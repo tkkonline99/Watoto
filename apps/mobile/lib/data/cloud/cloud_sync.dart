@@ -405,8 +405,8 @@ class FirestoreSyncApi implements SyncApi {
     final age = DateTime.now().year - birthYear;
     if (age <= 2) return '0-2';
     if (age <= 5) return '3-5';
-    if (age <= 7) return '6-7';
-    return '8-10';
+    if (age <= 8) return '6-8';
+    return '9-10';
   }
 
   static (int birthYear, AgeBand band) _birthYearFromAgeBand(String rawBand) {
@@ -516,7 +516,15 @@ class FirestoreSyncApi implements SyncApi {
       if (creative != null) {
         final habitat = creative['habitatItems'];
         if (habitat is List && habitat.isNotEmpty) {
-          account.putIfAbsent('savanna_habitat_v1', () => jsonEncode(habitat));
+          final encodedHabitat = jsonEncode(habitat);
+          account['savanna_habitat_v1:$pid'] = encodedHabitat;
+          account.putIfAbsent('savanna_habitat_v1', () => encodedHabitat);
+        }
+        final gallery = creative['galleryItems'];
+        if (gallery is List && gallery.isNotEmpty) {
+          final encodedGallery = jsonEncode(gallery);
+          account['creative_gallery_v1:$pid'] = encodedGallery;
+          account.putIfAbsent('creative_gallery_v1', () => encodedGallery);
         }
       }
     }

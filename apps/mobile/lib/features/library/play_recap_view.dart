@@ -44,17 +44,21 @@ class LessonRecapView extends ConsumerStatefulWidget {
 class LessonRecapViewState extends ConsumerState<LessonRecapView> {
   int _index = 0;
   bool _answered = false;
+  bool _finished = false;
   Timer? _advance;
+  late final NarrationController _narration;
 
   @override
   void initState() {
     super.initState();
+    _narration = ref.read(narrationProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) => _speak());
   }
 
   @override
   void dispose() {
     _advance?.cancel();
+    unawaited(_narration.stop());
     super.dispose();
   }
 
@@ -96,9 +100,10 @@ class LessonRecapViewState extends ConsumerState<LessonRecapView> {
   }
 
   void _goNext() {
-    if (!mounted) return;
+    if (!mounted || _finished) return;
     _advance?.cancel();
     if (_index >= widget.questions.length - 1) {
+      _finished = true;
       widget.onFinished();
       return;
     }

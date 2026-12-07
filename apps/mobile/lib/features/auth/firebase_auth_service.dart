@@ -183,10 +183,13 @@ class SdkFirebaseAuthBackend implements FirebaseAuthBackend {
     required String uid,
     required Map<String, Object?> data,
   }) async {
-    await _db.collection('accounts').doc(uid).set(
+    final docRef = _db.collection('accounts').doc(uid);
+    final existing = await docRef.get();
+    await docRef.set(
       {
         ...data,
-        'createdAt': FieldValue.serverTimestamp(),
+        if (!existing.exists || existing.data()?['createdAt'] == null)
+          'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),

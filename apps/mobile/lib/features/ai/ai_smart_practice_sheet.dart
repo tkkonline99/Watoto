@@ -166,6 +166,20 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
   String? _explanation;
   bool _answeredRight = false;
   bool _completed = false;
+  bool _finishing = false;
+  late final NarrationController _narration;
+
+  @override
+  void initState() {
+    super.initState();
+    _narration = ref.read(narrationProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_narration.stop());
+    super.dispose();
+  }
 
   List<SmartPracticeItem> _resolveQuestions() {
     if (_questions != null) return _questions!;
@@ -236,6 +250,7 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
   }
 
   Future<void> _nextQuestion(List<SmartPracticeItem> questions) async {
+    if (_completed || _finishing) return;
     if (_index < questions.length - 1) {
       setState(() {
         _index++;
@@ -243,14 +258,14 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
         _answeredRight = false;
       });
     } else {
+      _finishing = true;
+      setState(() => _completed = true);
+      unawaited(ref.read(soundEffectsProvider).celebrate());
       final child = ref.read(activeChildProvider);
       if (child != null) {
         await ref.read(offlineStoreProvider).grantCoins(child.id, 5);
         ref.read(economyTickProvider.notifier).state++;
       }
-      if (!mounted) return;
-      setState(() => _completed = true);
-      unawaited(ref.read(soundEffectsProvider).celebrate());
     }
   }
 
@@ -288,7 +303,11 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: switch (locale) {
+                    'sw' => 'Funga',
+                    'fr' => 'Fermer',
+                    _ => 'Close',
+                  },
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded),
                 ),
@@ -373,7 +392,17 @@ class _AiSmartPracticeSheetState extends ConsumerState<AiSmartPracticeSheet> {
                   key: const ValueKey('smart-practice-next'),
                   onPressed: () => _nextQuestion(questions),
                   child: Text(
-                    _index < questions.length - 1 ? 'Next Question' : 'Finish! 🎉',
+                    _index < questions.length - 1
+                        ? switch (locale) {
+                            'sw' => 'Swali Lifuatalo',
+                            'fr' => 'Question suivante',
+                            _ => 'Next Question',
+                          }
+                        : switch (locale) {
+                            'sw' => 'Maliza! 🎉',
+                            'fr' => 'Terminer ! 🎉',
+                            _ => 'Finish! 🎉',
+                          },
                   ),
                 ),
               ],

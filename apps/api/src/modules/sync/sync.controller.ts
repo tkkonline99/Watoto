@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Headers, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthedRequest, JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SyncService, syncOpSchema } from './sync.service';
@@ -18,15 +18,11 @@ export class SyncController {
     @Body() body: unknown,
     @Headers('x-device-id') deviceId = 'unknown',
   ) {
-    const childId = req.principal.childId;
-    if (req.principal.role !== 'child' || !childId) {
-      throw new ForbiddenException('Only child sessions sync learning ops');
-    }
     const parsed = batchSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten());
     }
-    const results = await this.sync.applyBatch(childId, deviceId, parsed.data.ops);
+    const results = await this.sync.applyBatchForPrincipal(req.principal, deviceId, parsed.data.ops);
     return { results, serverTime: new Date().toISOString() };
   }
 }

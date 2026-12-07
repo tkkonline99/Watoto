@@ -161,6 +161,20 @@ class SessionController extends StateNotifier<SessionState> {
       avatarKey: avatarKey,
       birthYear: birthYear,
     );
+    if (accountEmail != null &&
+        accountPassword != null &&
+        isFirebaseInitialized &&
+        _auth != null) {
+      try {
+        await _auth.signUpParent(
+          email: accountEmail,
+          password: accountPassword,
+          consent: consent.coreData,
+        );
+      } catch (_) {
+        // Keep offline session active if cloud registration is temporarily unreachable.
+      }
+    }
     state = state._copy(
       onboardingComplete: true,
       activeChildId: child.id,
@@ -185,8 +199,8 @@ class SessionController extends StateNotifier<SessionState> {
     final age = DateTime.now().year - birthYear;
     if (age <= 2) return '0-2';
     if (age <= 5) return '3-5';
-    if (age <= 7) return '6-7';
-    return '8-10';
+    if (age <= 8) return '6-8';
+    return '9-10';
   }
 
   /// Creates a local parent account and starts the session. Grants no Parent
@@ -509,8 +523,7 @@ class LearningService {
       subject: item.subject,
     );
     await store.addScreenTimeSeconds(timeSpentS);
-    final bonusCoins =
-        await _maybeDailyChallengeBonus(store, childId, item.id);
+    final daily = await _maybeDailyChallengeBonus(store, childId, item.id);
     if (graded) {
       await store.recordAttemptOutcome(
         childId: childId,
@@ -529,7 +542,7 @@ class LearningService {
       'graded': graded,
       'firstInSubject': firstInSubject,
     });
-    if (bonusCoins > 0) {
+    if (daily.triggered) {
       _analytics.log(AnalyticsEvents.dailyChallengeComplete, {
         'stage': item.stage,
       });
@@ -537,8 +550,8 @@ class LearningService {
     _afterWrite(
       store,
       childId,
-      xp: item.xp,
-      coins: coins + bonusCoins,
+      xp: item.xp + daily.bonusXp,
+      coins: coins + daily.bonusCoins,
       stars: stars,
       firstInSubject: firstInSubject,
     );
@@ -581,9 +594,14 @@ class LearningService {
       stars: stars,
     );
     var coins = 0;
+    var bonusXp = 0;
+    var dailyTriggered = false;
     if (passed) {
       coins = await store.grantCoins(childId, coinsQuizPass);
-      coins += await _maybeDailyChallengeBonus(store, childId, item.id);
+      final daily = await _maybeDailyChallengeBonus(store, childId, item.id);
+      coins += daily.bonusCoins;
+      bonusXp = daily.bonusXp;
+      dailyTriggered = daily.triggered;
     }
     await store.setLastPlayed(
       childId: childId,
@@ -608,10 +626,15 @@ class LearningService {
       'retries': retries,
       'durationS': durationS,
     });
+    if (dailyTriggered) {
+      _analytics.log(AnalyticsEvents.dailyChallengeComplete, {
+        'stage': item.stage,
+      });
+    }
     _afterWrite(
       store,
       childId,
-      xp: passed ? item.xp : 0,
+      xp: passed ? item.xp + bonusXp : 0,
       coins: coins,
       stars: stars,
       firstInSubject: passed && firstInSubject,
@@ -642,30 +665,38 @@ class LearningService {
     );
     final spentS = durationS ?? (item.pages.length * 15).clamp(20, 300);
     await store.addScreenTimeSeconds(spentS);
-    coins += await _maybeDailyChallengeBonus(store, childId, item.id);
+    final daily = await _maybeDailyChallengeBonus(store, childId, item.id);
+    coins += daily.bonusCoins;
     _analytics.log(AnalyticsEvents.storyComplete, {
       'stage': item.stage,
       'firstInSubject': firstInSubject,
     });
+    if (daily.triggered) {
+      _analytics.log(AnalyticsEvents.dailyChallengeComplete, {
+        'stage': item.stage,
+      });
+    }
     _afterWrite(
       store,
       childId,
-      xp: grantedXp,
+      xp: grantedXp + daily.bonusXp,
       coins: coins,
       firstInSubject: !alreadyRead && firstInSubject,
     );
   }
 
-  /// If [itemId] is today's daily challenge, grant the once-per-day bonus XP.
-  /// Returns the bonus coins granted (0 when it was not today's challenge).
-  Future<int> _maybeDailyChallengeBonus(
+  /// If [itemId] is today's daily challenge, grant the once-per-day bonus XP
+  /// and coins.
+  Future<({bool triggered, int bonusXp, int bonusCoins})>
+  _maybeDailyChallengeBonus(
     OfflineStore store,
     String childId,
     String itemId,
   ) async {
-    if (store.isDailyChallengeDone(childId)) return 0;
+    const none = (triggered: false, bonusXp: 0, bonusCoins: 0);
+    if (store.isDailyChallengeDone(childId)) return none;
     final child = store.childById(childId);
-    if (child == null) return 0;
+    if (child == null) return none;
     final lib = await _ref.read(libraryProvider.future);
     if (!isTodaysChallengeItem(
       itemId: itemId,
@@ -673,10 +704,12 @@ class LearningService {
       store: store,
       library: lib,
     )) {
-      return 0;
+      return none;
     }
-    await store.markDailyChallengeDone(childId, itemId);
-    return store.grantCoins(childId, coinsDailyChallenge);
+    final bonusXp = await store.markDailyChallengeDone(childId, itemId);
+    if (bonusXp <= 0) return none;
+    final bonusCoins = await store.grantCoins(childId, coinsDailyChallenge);
+    return (triggered: true, bonusXp: bonusXp, bonusCoins: bonusCoins);
   }
 
   void _afterWrite(
