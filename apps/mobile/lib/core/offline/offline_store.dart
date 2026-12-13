@@ -50,6 +50,7 @@ class OfflineStore {
   _account; // onboarding, pin, consent, profiles, active child
 
   static const _uuid = Uuid();
+  static int _memInstanceCounter = 0;
 
   // Hoisted here because call sites say OfflineStore.<name>:
   // an extension's statics would only answer to the extension.
@@ -105,8 +106,9 @@ class OfflineStore {
     List<int>? encryptionKey,
   }) async {
     if (inMemory) {
+      final id = ++_memInstanceCounter;
       Future<Box<T>> openMem<T>(String name) =>
-          Hive.openBox<T>(name, bytes: Uint8List(0));
+          Hive.openBox<T>('mem_${id}_$name', bytes: Uint8List(0));
       return OfflineStore._(
         await openMem<String>('progress'),
         await openMem<String>('sync_queue'),
