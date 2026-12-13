@@ -520,11 +520,36 @@ class _LessonViewState extends ConsumerState<_LessonView> {
     }
     final isLast = _step == steps.length - 1;
     final step = steps[_step];
-    final plan = planStep(
+    final rawPlan = planStep(
       item: widget.item,
       stepIndex: _step,
       step: step,
     );
+    // Keep English-derived drag labels out of Swahili/French screens, while
+    // still parsing localized sequence lists ("yai, kiluwiluwi, chura") in
+    // order mode so kids in every language see their own words.
+    final plan = rawPlan.mechanic == StepMechanic.drag && loc.lang != 'en'
+        ? StepPlayPlan(
+            mechanic: rawPlan.mechanic,
+            dragMode: rawPlan.dragMode,
+            traceTarget: rawPlan.traceTarget,
+            placeTargetIndex: rawPlan.placeTargetIndex,
+            sortPlan: rawPlan.dragMode == 'sort'
+                ? resolveSortCategoryPlan(
+                    itemId: widget.item.id,
+                    narration: loc.stepNarration(_step),
+                    lang: loc.lang,
+                  )
+                : null,
+            orderItems: rawPlan.dragMode == 'order'
+                ? extractOrderItems(
+                    loc.stepNarration(_step),
+                    loc.stepFeedback(_step),
+                  )
+                : const [],
+            promptHint: rawPlan.promptHint,
+          )
+        : rawPlan;
     // Lexicon multi-choice still wins for "Tap the ball…" when plan is plain tap.
     final narrationEn = step.narration;
     final choice = switch (plan.mechanic) {

@@ -185,9 +185,11 @@ class SmartInteractionStage extends StatelessWidget {
           prompt: prompt,
           onCompleted: () => onCompleted(),
         ),
-      StepMechanic.celebrate => TapStage(
+      StepMechanic.celebrate => CelebrateStage(
           emoji: emoji,
           prompt: prompt,
+          kind: plan.celebrateKind ?? 'takeaway',
+          done: done,
           onCompleted: () => onCompleted(),
         ),
       StepMechanic.count => CountStage(
@@ -202,6 +204,12 @@ class SmartInteractionStage extends StatelessWidget {
           prompt: prompt,
           dragMode: plan.dragMode,
           traceTarget: plan.traceTarget,
+          orderItems: plan.orderItems,
+          placeTargetIndex: plan.placeTargetIndex,
+          dragItemLabel: plan.dragItemLabel,
+          dragTargetLabel: plan.dragTargetLabel,
+          sortPlan: plan.sortPlan,
+          onWrong: onWrong,
           onCompleted: () => onCompleted(),
         ),
       StepMechanic.tap || StepMechanic.multiChoice => TapStage(
@@ -812,6 +820,188 @@ class ExplainStage extends StatelessWidget {
   }
 }
 
+/// Clear, honest completion stage for [StepMechanic.celebrate] steps:
+/// off-screen challenges ("Sketch a three-part plan..."), real-world physical
+/// breaks ("Wave back!"), and lesson wrap-up takeaways ("Every number you
+/// write is tens and ones."). Replaces the ambiguous floating emoji circle
+/// with an unmistakable pill badge and primary action button.
+class CelebrateStage extends StatefulWidget {
+  const CelebrateStage({
+    super.key,
+    required this.emoji,
+    required this.onCompleted,
+    this.prompt,
+    this.kind = 'takeaway',
+    this.done = false,
+  });
+
+  final String emoji;
+  final String? prompt;
+  final String kind; // 'offline' | 'physical' | 'action' | 'takeaway'
+  final bool done;
+  final VoidCallback onCompleted;
+
+  @override
+  State<CelebrateStage> createState() => _CelebrateStageState();
+}
+
+class _CelebrateStageState extends State<CelebrateStage> {
+  late bool _done = widget.done;
+
+  @override
+  void didUpdateWidget(covariant CelebrateStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.done && !_done) _done = true;
+  }
+
+  void _complete() {
+    if (_done) return;
+    setState(() => _done = true);
+    HapticFeedback.lightImpact();
+    widget.onCompleted();
+  }
+
+  String _badgeLabel(String lang) => switch (widget.kind) {
+        'offline' => switch (lang) {
+            'sw' => '📝 Jaribu nje ya skrini',
+            'fr' => '📝 Essaie hors écran',
+            _ => '📝 Try it off-screen',
+          },
+        'physical' => switch (lang) {
+            'sw' => '🙌 Fanya pamoja',
+            'fr' => '🙌 À toi de jouer',
+            _ => '🙌 Active break',
+          },
+        'action' => switch (lang) {
+            'sw' => '✨ Gusa hapa',
+            'fr' => '✨ Touche ici',
+            _ => '✨ Try it',
+          },
+        _ => switch (lang) {
+            'sw' => '⭐ Ulichojifunza',
+            'fr' => '⭐ À retenir',
+            _ => '⭐ Lesson takeaway',
+          },
+      };
+
+  String _buttonLabel(String lang) {
+    if (widget.kind == 'action' &&
+        widget.prompt != null &&
+        widget.prompt!.trim().isNotEmpty) {
+      return widget.prompt!;
+    }
+    return switch (widget.kind) {
+      'offline' => switch (lang) {
+          'sw' => 'Sawa, nitajaribu!',
+          'fr' => "Compris, j'essaie !",
+          _ => "Got it — I'll try it!",
+        },
+      'physical' => switch (lang) {
+          'sw' => 'Nimefanya! ⭐',
+          'fr' => "C'est fait ! ⭐",
+          _ => 'I did it! ⭐',
+        },
+      'action' => switch (lang) {
+          'sw' => 'Gusa hapa!',
+          'fr' => 'Touche ici !',
+          _ => 'Tap to try!',
+        },
+      _ => switch (lang) {
+          'sw' => 'Safi, nimeelewa! 🎉',
+          'fr' => 'Super, compris ! 🎉',
+          _ => 'Awesome, got it! 🎉',
+        },
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final lang = Localizations.localeOf(context).languageCode;
+    final showSubtitle = widget.kind != 'action' &&
+        widget.prompt != null &&
+        widget.prompt!.trim().isNotEmpty;
+
+    return Column(
+      key: ValueKey('celebrate-stage-${widget.kind}'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: WatotoColors.sun.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: WatotoColors.mango.withValues(alpha: 0.45),
+              width: 1.5,
+            ),
+          ),
+          child: Text(
+            _badgeLabel(lang),
+            style: const TextStyle(
+              fontFamily: 'Baloo2',
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: WatotoColors.deep,
+            ),
+          ),
+        ),
+        if (showSubtitle) ...[
+          const SizedBox(height: 10),
+          Text(
+            widget.prompt!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: WatotoColors.sky,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (_done)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            decoration: BoxDecoration(
+              color: WatotoColors.leaf.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: WatotoColors.leaf, width: 2),
+            ),
+            child: Text(
+              '✅ ${l10n.yesShort}',
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.leaf,
+              ),
+            ),
+          )
+        else
+          FilledButton.icon(
+            key: const ValueKey('celebrate-action-btn'),
+            onPressed: _complete,
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+              textStyle: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            icon: Text(widget.emoji, style: const TextStyle(fontSize: 22)),
+            label: Text(_buttonLabel(lang)),
+          ),
+        if (widget.kind == 'physical' &&
+            SavannaRhythmPad.isMusicStep(widget.emoji, widget.prompt)) ...[
+          const SizedBox(height: 14),
+          SavannaRhythmPad(onCompleted: _complete),
+        ],
+      ],
+    );
+  }
+}
+
 /// Tap the big picture to make it pop — bounce + stars so plain taps still feel fun.
 class TapStage extends StatefulWidget {
   const TapStage({
@@ -1124,11 +1314,23 @@ class DragStage extends StatefulWidget {
     this.prompt,
     this.dragMode = 'basket',
     this.traceTarget,
+    this.orderItems = const [],
+    this.placeTargetIndex,
+    this.dragItemLabel,
+    this.dragTargetLabel,
+    this.sortPlan,
+    this.onWrong,
   });
   final String emoji;
   final String? prompt;
   final String dragMode;
   final String? traceTarget;
+  final List<String> orderItems;
+  final int? placeTargetIndex;
+  final String? dragItemLabel;
+  final String? dragTargetLabel;
+  final SortCategoryPlan? sortPlan;
+  final VoidCallback? onWrong;
   final VoidCallback onCompleted;
   @override
   State<DragStage> createState() => DragStageState();
@@ -1138,12 +1340,76 @@ class DragStageState extends State<DragStage> {
   bool _done = false;
   final List<Offset> _strokePoints = [];
   int _orderedCount = 0;
+  int? _wrongFlash;
+  final Set<int> _placedChipIndices = {};
+  int _sortedCount = 0;
+  final Map<int, List<String>> _sortedIntoBins = {};
+  late List<String> _shuffledOrder;
+
+  @override
+  void initState() {
+    super.initState();
+    _shuffledOrder = _computeShuffledOrder(widget.orderItems);
+  }
+
+  @override
+  void didUpdateWidget(covariant DragStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orderItems != widget.orderItems ||
+        oldWidget.sortPlan != widget.sortPlan) {
+      _shuffledOrder = _computeShuffledOrder(widget.orderItems);
+      _orderedCount = 0;
+      _placedChipIndices.clear();
+      _sortedCount = 0;
+      _sortedIntoBins.clear();
+      _wrongFlash = null;
+    }
+  }
+
+  /// Deterministically scrambles [items] so the child actually has to order
+  /// them, ensuring the initial presentation never equals the already-solved
+  /// order when there are 2+ distinct items.
+  static List<String> _computeShuffledOrder(List<String> items) {
+    if (items.length < 2) return List<String>.of(items);
+    final out = List<String>.of(items);
+    var seed = items.join('|').hashCode & 0x7fffffff;
+    for (var i = out.length - 1; i > 0; i--) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      final j = seed % (i + 1);
+      final tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    var same = true;
+    for (var i = 0; i < out.length; i++) {
+      if (out[i] != items[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      final first = out.removeAt(0);
+      out.add(first);
+    }
+    return out;
+  }
 
   void _finish() {
     if (_done) return;
     setState(() => _done = true);
     HapticFeedback.mediumImpact();
     widget.onCompleted();
+  }
+
+  void _flashWrong(int idx) {
+    setState(() => _wrongFlash = idx);
+    HapticFeedback.heavyImpact();
+    widget.onWrong?.call();
+    Timer(const Duration(milliseconds: 450), () {
+      if (mounted && _wrongFlash == idx) {
+        setState(() => _wrongFlash = null);
+      }
+    });
   }
 
   void _onTracePanUpdate(DragUpdateDetails details) {
@@ -1173,6 +1439,152 @@ class DragStageState extends State<DragStage> {
         _finish();
       }
     }
+  }
+
+  void _onLabeledOrderTap(int chipIdx, String label) {
+    if (_done || _placedChipIndices.contains(chipIdx)) return;
+    final expected = widget.orderItems[_orderedCount];
+    if (label == expected) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _placedChipIndices.add(chipIdx);
+        _orderedCount++;
+        _wrongFlash = null;
+      });
+      if (_orderedCount >= widget.orderItems.length) {
+        _finish();
+      }
+    } else {
+      _flashWrong(chipIdx);
+    }
+  }
+
+  void _onPlaceAttempt(int slotIdx) {
+    if (_done) return;
+    final target = (widget.placeTargetIndex ?? 1).clamp(0, 2);
+    if (slotIdx == target) {
+      _finish();
+    } else {
+      _flashWrong(slotIdx);
+    }
+  }
+
+  void _onSortAttempt(int binIdx) {
+    final plan = widget.sortPlan;
+    if (_done || plan == null || _sortedCount >= plan.items.length) return;
+    final expectedBin = plan.answers[_sortedCount];
+    if (binIdx == expectedBin) {
+      HapticFeedback.selectionClick();
+      final item = plan.items[_sortedCount];
+      setState(() {
+        _sortedIntoBins.putIfAbsent(binIdx, () => []).add(item);
+        _sortedCount++;
+        _wrongFlash = null;
+      });
+      if (_sortedCount >= plan.items.length) {
+        _finish();
+      }
+    } else {
+      _flashWrong(binIdx);
+    }
+  }
+
+  List<String> _placeSlotLabels(String lang) => switch (lang) {
+        'sw' => const ['Juu', 'Katikati', 'Mwisho'],
+        'fr' => const ['Haut', 'Milieu', 'Fin'],
+        _ => const ['Top', 'Middle', 'End'],
+      };
+
+  String _localizedPlacePrompt(String lang, int target) => switch (lang) {
+        'sw' => switch (target) {
+            0 => 'Vuta juu!',
+            1 => 'Vuta katikati!',
+            _ => 'Vuta mwishoni!',
+          },
+        'fr' => switch (target) {
+            0 => 'Glisse en haut !',
+            1 => 'Glisse au milieu !',
+            _ => 'Glisse à la fin !',
+          },
+        _ => switch (target) {
+            0 => 'Drag to the top!',
+            1 => 'Drag to the middle!',
+            _ => 'Drag to the end!',
+          },
+      };
+
+  Widget _sortTokenCard(String label) => Container(
+        key: const ValueKey('sort-active-token'),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: WatotoColors.mango.withValues(alpha: 0.75),
+            width: 2.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: WatotoColors.deep.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: 'Baloo2',
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: WatotoColors.deep,
+          ),
+        ),
+      );
+
+  Widget _draggableChip({bool forceCard = false}) {
+    final hasLabel =
+        widget.dragItemLabel != null && widget.dragItemLabel!.trim().isNotEmpty;
+    if (!hasLabel && !forceCard) return bigEmoji(widget.emoji);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: WatotoColors.mango.withValues(alpha: 0.7),
+          width: 2.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: WatotoColors.deep.withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.emoji, style: const TextStyle(fontSize: 28)),
+          if (hasLabel) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                widget.dragItemLabel!,
+                style: const TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: WatotoColors.deep,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -1278,7 +1690,361 @@ class DragStageState extends State<DragStage> {
       );
     }
 
+    if (widget.dragMode == 'sort' && widget.sortPlan != null) {
+      final plan = widget.sortPlan!;
+      final lang = Localizations.localeOf(context).languageCode;
+      final heading = widget.prompt ??
+          switch (lang) {
+            'sw' => 'Panga kila kimoja kwenye kundi sahihi!',
+            'fr' => 'Classe chaque élément dans le bon groupe !',
+            _ => 'Sort each one into the right group!',
+          };
+      final currentItem =
+          _sortedCount < plan.items.length ? plan.items[_sortedCount] : null;
+      return Column(
+        key: const ValueKey('sort-category-bins'),
+        children: [
+          Text(
+            heading,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: WatotoColors.sky,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (currentItem != null) ...[
+            Draggable<int>(
+              data: _sortedCount,
+              feedback: Material(
+                color: Colors.transparent,
+                child: _sortTokenCard(currentItem),
+              ),
+              childWhenDragging: Opacity(
+                opacity: 0.35,
+                child: _sortTokenCard(currentItem),
+              ),
+              child: _sortTokenCard(currentItem),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${_sortedCount + 1} / ${plan.items.length}',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: WatotoColors.sky,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (var b = 0; b < plan.bins.length; b++)
+                DragTarget<int>(
+                  onAcceptWithDetails: (_) => _onSortAttempt(b),
+                  builder: (context, candidate, rejected) {
+                    final placed = _sortedIntoBins[b] ?? const <String>[];
+                    final isWrong = _wrongFlash == b;
+                    final isHover = candidate.isNotEmpty;
+                    final bg = _done
+                        ? WatotoColors.leaf.withValues(alpha: 0.16)
+                        : isWrong
+                            ? WatotoColors.berry.withValues(alpha: 0.16)
+                            : isHover
+                                ? WatotoColors.sky.withValues(alpha: 0.22)
+                                : Colors.white;
+                    final border = _done
+                        ? WatotoColors.leaf
+                        : isWrong
+                            ? WatotoColors.berry
+                            : isHover
+                                ? WatotoColors.sky
+                                : WatotoColors.sky.withValues(alpha: 0.4);
+                    return Semantics(
+                      button: true,
+                      label: plan.bins[b],
+                      child: GestureDetector(
+                        onTap: () => _onSortAttempt(b),
+                        child: AnimatedContainer(
+                          key: ValueKey('sort-bin-$b'),
+                          duration: const Duration(milliseconds: 180),
+                          constraints: const BoxConstraints(
+                            minWidth: 124,
+                            maxWidth: 168,
+                            minHeight: 82,
+                          ),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: border, width: 2.5),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                plan.bins[b],
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Baloo2',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: WatotoColors.deep,
+                                ),
+                              ),
+                              if (placed.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                for (final p in placed)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      '✓ $p',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: WatotoColors.leaf,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (widget.dragMode == 'place') {
+      final lang = Localizations.localeOf(context).languageCode;
+      final target = (widget.placeTargetIndex ?? 1).clamp(0, 2);
+      final slots = _placeSlotLabels(lang);
+      const slotIcons = ['⬆️', '↔️', '⬇️'];
+      final heading = widget.prompt ?? _localizedPlacePrompt(lang, target);
+      return Column(
+        key: const ValueKey('place-position-stack'),
+        children: [
+          Text(
+            heading,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: WatotoColors.sky,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (!_done) ...[
+            Draggable<int>(
+              data: 1,
+              feedback: Material(
+                color: Colors.transparent,
+                child: _draggableChip(forceCard: true),
+              ),
+              childWhenDragging: Opacity(
+                opacity: 0.35,
+                child: _draggableChip(forceCard: true),
+              ),
+              child: _draggableChip(forceCard: true),
+            ),
+            const SizedBox(height: 14),
+          ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300),
+            child: Column(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: DragTarget<int>(
+                      onAcceptWithDetails: (_) => _onPlaceAttempt(i),
+                      builder: (context, candidate, rejected) {
+                        final isSolvedSlot = _done && i == target;
+                        final isWrong = _wrongFlash == i;
+                        final isHover = candidate.isNotEmpty;
+                        final bg = isSolvedSlot
+                            ? WatotoColors.leaf.withValues(alpha: 0.18)
+                            : isWrong
+                                ? WatotoColors.berry.withValues(alpha: 0.16)
+                                : isHover
+                                    ? WatotoColors.sky.withValues(alpha: 0.22)
+                                    : Colors.white;
+                        final border = isSolvedSlot
+                            ? WatotoColors.leaf
+                            : isWrong
+                                ? WatotoColors.berry
+                                : isHover
+                                    ? WatotoColors.sky
+                                    : WatotoColors.sky.withValues(alpha: 0.35);
+                        return Semantics(
+                          button: true,
+                          label: slots[i],
+                          child: GestureDetector(
+                            onTap: () => _onPlaceAttempt(i),
+                            child: AnimatedContainer(
+                              key: ValueKey('place-slot-$i'),
+                              duration: const Duration(milliseconds: 180),
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: border, width: 2.5),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    isSolvedSlot ? '✅' : slotIcons[i],
+                                    style: const TextStyle(fontSize: 20),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      isSolvedSlot &&
+                                              widget.dragItemLabel != null
+                                          ? '${slots[i]} — ${widget.dragItemLabel}'
+                                          : slots[i],
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontFamily: 'Baloo2',
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        color: WatotoColors.deep,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     if (widget.dragMode == 'order') {
+      if (widget.orderItems.isNotEmpty) {
+        final placed = widget.orderItems.take(_orderedCount).toList();
+        return Column(
+          children: [
+            Text(
+              widget.prompt ?? l10n.dragToBasket,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, color: WatotoColors.sky),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              key: const ValueKey('order-sequence-rail'),
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < widget.orderItems.length; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i < placed.length
+                          ? WatotoColors.leaf.withValues(alpha: 0.18)
+                          : Colors.white.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: i < placed.length
+                            ? WatotoColors.leaf
+                            : WatotoColors.sky.withValues(alpha: 0.35),
+                        width: 2,
+                      ),
+                    ),
+                    child: Text(
+                      i < placed.length ? '${i + 1}. ${placed[i]}' : '${i + 1}. ___',
+                      style: TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: i < placed.length
+                            ? WatotoColors.deep
+                            : WatotoColors.sky,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (!_done)
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < _shuffledOrder.length; i++)
+                    if (!_placedChipIndices.contains(i))
+                      GestureDetector(
+                        onTap: () => _onLabeledOrderTap(i, _shuffledOrder[i]),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _wrongFlash == i
+                                ? WatotoColors.berry.withValues(alpha: 0.16)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _wrongFlash == i
+                                  ? WatotoColors.berry
+                                  : WatotoColors.mango.withValues(alpha: 0.7),
+                              width: 2.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: WatotoColors.deep.withValues(alpha: 0.06),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            _shuffledOrder[i],
+                            style: const TextStyle(
+                              fontFamily: 'Baloo2',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: WatotoColors.deep,
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+          ],
+        );
+      }
+
       return Column(
         children: [
           Text(
@@ -1356,6 +2122,8 @@ class DragStageState extends State<DragStage> {
       );
     }
 
+    final hasTargetLabel = widget.dragTargetLabel != null &&
+        widget.dragTargetLabel!.trim().isNotEmpty;
     return Column(
       children: [
         Text(
@@ -1367,40 +2135,72 @@ class DragStageState extends State<DragStage> {
         if (!_done)
           Semantics(
             button: true,
-            label: l10n.dragToBasket,
+            label: widget.dragItemLabel ?? l10n.dragToBasket,
             child: Draggable<int>(
               data: 1,
-              feedback: bigEmoji(widget.emoji),
+              feedback: Material(
+                color: Colors.transparent,
+                child: _draggableChip(),
+              ),
               childWhenDragging: Opacity(
                 opacity: 0.3,
-                child: bigEmoji(widget.emoji),
+                child: _draggableChip(),
               ),
               // Tap also completes, so the step is doable without a drag.
               child: GestureDetector(
                 onTap: _finish,
                 // The basket instruction is the label above; this is the token.
                 child: ExcludeSemantics(
-                  child: bigEmoji(widget.emoji),
+                  child: _draggableChip(),
                 ),
               ),
             ),
           ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         DragTarget<int>(
           onAcceptWithDetails: (_) => _finish(),
-          builder: (context, candidate, rejected) => Container(
-            width: 120,
-            height: 88,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: WatotoColors.sky.withValues(
-                alpha: candidate.isNotEmpty ? 0.3 : 0.12,
+          builder: (context, candidate, rejected) => GestureDetector(
+            onTap: _finish,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 132, minHeight: 88),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: _done
+                    ? WatotoColors.leaf.withValues(alpha: 0.18)
+                    : WatotoColors.sky.withValues(
+                        alpha: candidate.isNotEmpty ? 0.3 : 0.12,
+                      ),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _done
+                      ? WatotoColors.leaf
+                      : WatotoColors.sky.withValues(alpha: 0.4),
+                  width: 2.5,
+                ),
               ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              _done ? '✅' : '🎯',
-              style: const TextStyle(fontSize: 44),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _done ? '✅' : '🎯',
+                    style: const TextStyle(fontSize: 38),
+                  ),
+                  if (hasTargetLabel) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.dragTargetLabel!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: WatotoColors.deep,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),

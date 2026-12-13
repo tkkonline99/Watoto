@@ -1130,6 +1130,7 @@ class ParentDashboardScreen extends ConsumerWidget {
               },
             ),
             const _NarrationAvailabilityNotice(),
+            const _VoicePreviewCard(),
             const _VoicePackCard(),
             const _OfflineCurriculumPackCard(),
             const _MicroSkillDiagnosticsCard(),
@@ -1412,6 +1413,177 @@ class _AiParentCoachCard extends ConsumerWidget {
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VoicePreviewCard extends ConsumerStatefulWidget {
+  const _VoicePreviewCard();
+
+  @override
+  ConsumerState<_VoicePreviewCard> createState() => _VoicePreviewCardState();
+}
+
+class _VoicePreviewCardState extends ConsumerState<_VoicePreviewCard> {
+  String? _testingLang;
+  String? _statusLine;
+  bool _statusMissing = false;
+
+  static const _samples = <String, ({String flag, String label, String text})>{
+    'en': (
+      flag: '🇬🇧',
+      label: 'English',
+      text: 'Hello! Ready to learn and play today?',
+    ),
+    'sw': (
+      flag: '🇹🇿',
+      label: 'Kiswahili',
+      text: 'Habari! Uko tayari kujifunza na kucheza leo?',
+    ),
+    'fr': (
+      flag: '🇫🇷',
+      label: 'Français',
+      text: "Bonjour ! Prêt à apprendre et jouer aujourd'hui ?",
+    ),
+  };
+
+  Future<void> _preview(String langCode) async {
+    if (_testingLang != null) return;
+    final uiLang = ref.read(localeProvider).languageCode;
+    final narrationOn = ref.read(narrationProvider);
+    if (!narrationOn) {
+      setState(() {
+        _statusMissing = true;
+        _statusLine = switch (uiLang) {
+          'sw' => 'Washa "Soma kwa Sauti" juu ili ujaribu sauti.',
+          'fr' => 'Activez la lecture vocale ci-dessus pour tester la voix.',
+          _ => 'Turn on Read Aloud above to preview voices.',
+        };
+      });
+      return;
+    }
+
+    setState(() {
+      _testingLang = langCode;
+      _statusLine = null;
+      _statusMissing = false;
+    });
+    final ctrl = ref.read(narrationProvider.notifier);
+    final resolved = await ctrl.resolvedLocaleFor(langCode);
+    if (!mounted) return;
+    if (resolved == null) {
+      final langLabel = _samples[langCode]!.label;
+      setState(() {
+        _testingLang = null;
+        _statusMissing = true;
+        _statusLine = switch (uiLang) {
+          'sw' =>
+            'Hakuna sauti ya $langLabel kwenye kifaa hiki — manukuu yataonekana.',
+          'fr' =>
+            'Aucune voix $langLabel sur cet appareil — les sous-titres restent actifs.',
+          _ =>
+            'No $langLabel voice on this device — on-screen captions remain active.',
+        };
+      });
+      return;
+    }
+
+    await ctrl.speak(_samples[langCode]!.text, langCode);
+    if (!mounted) return;
+    final voiceName = ctrl.selectedVoiceName(langCode);
+    final activeText = voiceName != null ? '$voiceName ($resolved)' : resolved;
+    setState(() {
+      _testingLang = null;
+      _statusMissing = false;
+      _statusLine = switch (uiLang) {
+        'sw' => '✓ Sauti inayotumika: $activeText',
+        'fr' => '✓ Voix active : $activeText',
+        _ => '✓ Active voice: $activeText',
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = ref.watch(localeProvider).languageCode;
+    final title = switch (locale) {
+      'sw' => '🔊 Jaribu Sauti ya Kusoma (EN / SW / FR)',
+      'fr' => '🔊 Tester la Voix de Narration (EN / SW / FR)',
+      _ => '🔊 Test Narration Voice (EN / SW / FR)',
+    };
+    final subtitle = switch (locale) {
+      'sw' => 'Gusa lugha kusikia sauti ya kifaa kabla mtoto hajacheza.',
+      'fr' =>
+        'Touchez une langue pour vérifier la voix active avant de jouer.',
+      _ =>
+        'Tap a language to hear which voice speaks on this device before play.',
+    };
+
+    return Card(
+      key: const ValueKey('voice-preview-card'),
+      margin: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: WatotoColors.deep,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in _samples.entries)
+                  ActionChip(
+                    key: ValueKey('voice-preview-${entry.key}'),
+                    avatar: Icon(
+                      _testingLang == entry.key
+                          ? Icons.graphic_eq_rounded
+                          : Icons.volume_up_rounded,
+                      size: 16,
+                      color: WatotoColors.sky,
+                    ),
+                    label: Text(
+                      '${entry.value.flag} ${entry.value.label}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: WatotoColors.deep,
+                      ),
+                    ),
+                    onPressed: _testingLang != null
+                        ? null
+                        : () => _preview(entry.key),
+                  ),
+              ],
+            ),
+            if (_statusLine != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _statusLine!,
+                key: const ValueKey('voice-preview-status'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: _statusMissing ? WatotoColors.berry : WatotoColors.leaf,
+                ),
+              ),
+            ],
           ],
         ),
       ),

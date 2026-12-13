@@ -58,7 +58,7 @@ class _Lang {
 
 const _languages = <_Lang>[
   _Lang('en', 'English', 'Hello!', '🦁', 'GB', WatotoColors.sky),
-  _Lang('sw', 'Kiswahili', 'Habari!', '🐘', 'KE', WatotoColors.leaf),
+  _Lang('sw', 'Kiswahili', 'Habari!', '🐘', 'TZ', WatotoColors.leaf),
   _Lang('fr', 'Français', 'Bonjour!', '🦒', 'FR', WatotoColors.berry),
 ];
 
@@ -66,7 +66,7 @@ const _languages = <_Lang>[
 /// child gets immediate "it understood me" feedback when they tap a card.
 const _bubblePrompt = <String, String>{
   'en': 'Tap one so I know how to talk to you! 💬',
-  'sw': 'Gusa moja nijue lugha ya kukuongelesha! 💬',
+  'sw': 'Gusa moja nijue lugha ya kuzungumza nawe! 💬',
   'fr': 'Touche-en une pour que je sache te parler ! 💬',
 };
 

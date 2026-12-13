@@ -364,12 +364,12 @@ class WatotoAiEngine {
 
       case AiCuriosityKind.trilingualBridge:
         if (isMath) {
-          return '🇬🇧 Count (1, 2, 3)  •  🇰🇪 Hesabu (Moja, Mbili, Tatu)  •  🇫🇷 Compter (Un, Deux, Trois)';
+          return '🇬🇧 Count (1, 2, 3)  •  🇹🇿 Hesabu (Moja, Mbili, Tatu)  •  🇫🇷 Compter (Un, Deux, Trois)';
         }
         if (isScience) {
-          return '🇬🇧 Nature & Sun  •  🇰🇪 Mazingira na Jua  •  🇫🇷 La Nature et le Soleil';
+          return '🇬🇧 Nature & Sun  •  🇹🇿 Mazingira na Jua  •  🇫🇷 La Nature et le Soleil';
         }
-        return '🇬🇧 Let’s Learn Together!  •  🇰🇪 Tujifunze Pamoja!  •  🇫🇷 Apprenons Ensemble !';
+        return '🇬🇧 Let’s Learn Together!  •  🇹🇿 Tujifunze Pamoja!  •  🇫🇷 Apprenons Ensemble !';
     }
   }
 

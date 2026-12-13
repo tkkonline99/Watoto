@@ -351,7 +351,7 @@ class _SavannaWordOfTheDayCardState
                 Expanded(
                   child: _LangWordPill(
                     pillKey: const ValueKey('wotd-speak-sw'),
-                    flag: '🇰🇪',
+                    flag: '🇹🇿',
                     langLabel: 'SW',
                     word: entry.sw,
                     active: _activeLang == 'sw',

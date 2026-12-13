@@ -50,7 +50,7 @@ python tool/export_tts_vo.py --all --concurrency 12    # full library
 
 Requires: `python -m pip install --user edge-tts` (free Microsoft Edge neural voices).
 
-Voices: `en-US-AriaNeural`, `fr-FR-DeniseNeural`, `sw-KE-ZuriNeural`. Resume-safe: existing files are skipped.
+Voices: `en-US-AriaNeural`, `fr-FR-DeniseNeural`, `sw-TZ-RehemaNeural`. Resume-safe: existing files are skipped.
 
 ## Scope (completed)
 

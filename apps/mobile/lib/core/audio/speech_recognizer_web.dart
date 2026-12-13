@@ -20,7 +20,7 @@ class SpeechRecognizerHandle {
         'lang'.toJS,
         (switch (langCode) {
           'fr' => 'fr-FR',
-          'sw' => 'sw-KE',
+          'sw' => 'sw-TZ',
           _ => 'en-US',
         })
             .toJS,

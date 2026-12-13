@@ -115,7 +115,7 @@ class NarrationController extends Notifier<bool> {
   @override
   bool build() => ref.watch(offlineStoreProvider).narrationEnabled;
 
-  static const _locale = {'en': 'en-US', 'sw': 'sw-KE', 'fr': 'fr-FR'};
+  static const _locale = {'en': 'en-US', 'sw': 'sw-TZ', 'fr': 'fr-FR'};
 
   /// Locales to try, best first, before giving up on a language.
   ///
@@ -125,8 +125,8 @@ class NarrationController extends Notifier<bool> {
   /// Swahili sentences with English phonetics. Both outcomes were invisible
   /// from the code — nothing checked, nothing reported.
   static const localeChain = <String, List<String>>{
-    'en': ['en-US', 'en-GB', 'en-KE', 'en-ZA', 'en'],
-    'sw': ['sw-KE', 'sw-TZ', 'sw'],
+    'en': ['en-US', 'en-GB', 'en-TZ', 'en-ZA', 'en'],
+    'sw': ['sw-TZ', 'sw-KE', 'sw'],
     'fr': ['fr-FR', 'fr-CA', 'fr-BE', 'fr'],
   };
 
@@ -259,18 +259,39 @@ class NarrationController extends Notifier<bool> {
   bool isKnownUnavailable(String langCode) =>
       _resolvedLocale.containsKey(langCode) && _resolvedLocale[langCode] == null;
 
-  /// How natural a voice is likely to sound, from what the platform reports.
+  /// Known young / warm female TTS voices across Windows, Edge, Chrome,
+  /// macOS/iOS, and Android.
+  static final _youngFemaleVoiceRe = RegExp(
+    r'\b(ava|aria|jenny|emma|michelle|zoe|sonia|libby|maisie|eloise|denise|vivienne|am[eé]lie|rehema|zuri|chloe|l[eé]a|marie|nicky|clara|luna|maya)\b',
+  );
+
+  /// Additional clear female TTS voices (system defaults when neural/young
+  /// voices aren't installed).
+  static final _femaleVoiceRe = RegExp(
+    r'\b(female|woman|girl|zira|samantha|karen|moira|tessa|hazel|susan|heera|catherine|allison|victoria|hortense|julie|audrey|aur[eé]lie|c[eé]line|virginie|sylvie|ana|sfg|tpf|tpc|iob|sfb)\b|google\s+(?:us\s+english|fran[cç]ais)',
+  );
+
+  /// Known male TTS voices across Windows, Edge, Chrome, macOS/iOS, and
+  /// Android — deprioritized so Watoto always prefers a young female narrator
+  /// whenever one is available on the device.
+  static final _maleVoiceRe = RegExp(
+    r'\b(male|man|boy|david|mark|andrew|brian|christopher|eric|guy|roger|steffan|ryan|george|james|richard|sean|liam|william|daniel|alex|fred|aaron|arthur|oliver|gordon|ralph|albert|bruce|thomas|henri|paul|r[eé]my|claude|nicolas|jacques|antoine|alain|daudi|rafiki|grandpa|eddy|reed|rocko|iol|iom|tpd)\b',
+  );
+
+  /// How natural and child-friendly a voice is likely to sound, from what the
+  /// platform reports.
   ///
   /// Names alone miss most of it — Android calls its voices
-  /// `en-us-x-tpc-local`, iOS calls them "Samantha" — so the quality, gender,
-  /// network and install fields count too. An online-only voice is marked
-  /// down hard: this app is used offline, and a network voice starts every
-  /// line late and falls silent when the connection drops. One whose data is
-  /// not downloaded cannot speak at all.
+  /// `en-us-x-tpc-local`, iOS calls them "Samantha", and Web/Windows omit
+  /// `gender` completely — so quality, gender, voice-name cues, network and
+  /// install fields all count. An online-only voice is marked down on mobile
+  /// where offline reliability matters; young-female voices are strongly
+  /// preferred over male voices across EN/SW/FR.
   static int voiceScore(Map<String, String> v) {
     final name = (v['name'] ?? v['voice'] ?? '').toLowerCase();
     final quality =
         (v['quality'] ?? '').toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+    final gender = (v['gender'] ?? '').toLowerCase().trim();
     var s = 0;
     if (name.contains('neural')) s += 50;
     if (name.contains('natural')) s += 45;
@@ -278,11 +299,6 @@ class NarrationController extends Notifier<bool> {
     if (name.contains('enhanced')) s += 35;
     if (name.contains('wavenet')) s += 35;
     if (name.contains('google')) s += 25;
-    if (name.contains('samantha') ||
-        name.contains('karen') ||
-        name.contains('moira')) {
-      s += 20; // friendly iOS system voices
-    }
     s += switch (quality) {
       'premium' => 45,
       'veryhigh' => 40,
@@ -293,11 +309,22 @@ class NarrationController extends Notifier<bool> {
     };
     if (v['network_required'] == '1') s -= 60;
     if ((v['features'] ?? '').contains('notInstalled')) s -= 200;
-    if (v['gender'] == 'female' ||
-        name.contains('female') ||
-        name.contains('woman')) {
-      s += 8;
+
+    // Strongly prefer young/warm female voices and avoid male voices.
+    final isYoungFemale = _youngFemaleVoiceRe.hasMatch(name);
+    final isFemale = gender == 'female' ||
+        isYoungFemale ||
+        _femaleVoiceRe.hasMatch(name);
+    final isMale = !isFemale &&
+        (gender == 'male' || _maleVoiceRe.hasMatch(name));
+    if (isYoungFemale) {
+      s += 28;
+    } else if (isFemale) {
+      s += 20;
+    } else if (isMale) {
+      s -= 35;
     }
+
     if (name.contains('compact')) s -= 15;
     if (name.contains('eloquence')) s -= 5;
     return s;
@@ -345,7 +372,13 @@ class NarrationController extends Notifier<bool> {
     await tts.setLanguage(localeTag);
 
     try {
-      final raw = await tts.getVoices;
+      var raw = await tts.getVoices;
+      // Browsers sometimes return an empty voice list on the very first call
+      // right after page load before `voiceschanged` fires; retry once briefly.
+      if (kIsWeb && (raw is! List || raw.isEmpty)) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        raw = await tts.getVoices;
+      }
       if (raw is List) {
         final voices = <Map<String, String>>[];
         for (final v in raw) {
@@ -750,6 +783,10 @@ class NarrationController extends Notifier<bool> {
         for (final e in _resolvedLocale.entries)
           if (e.value == null) e.key,
       };
+
+  /// Name of the active TTS voice resolved for [langCode], when known.
+  String? selectedVoiceName(String langCode) =>
+      _preferredVoice[langCode]?['name'];
 
   Future<void> stop() async {
     _replaceCurrent();

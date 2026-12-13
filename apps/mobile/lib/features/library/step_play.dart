@@ -64,6 +64,12 @@ class StepPlayPlan {
     this.circuitMode,
     this.dragMode = 'basket',
     this.traceTarget,
+    this.orderItems = const [],
+    this.placeTargetIndex,
+    this.dragItemLabel,
+    this.dragTargetLabel,
+    this.celebrateKind,
+    this.sortPlan,
   });
 
   final StepMechanic mechanic;
@@ -101,12 +107,50 @@ class StepPlayPlan {
   final String? circuitMode;
 
   /// Sub-mode when [mechanic] is [StepMechanic.drag]:
-  /// `'basket'` (sort/drop), `'trace'` (finger-tracing canvas), or `'order'`
-  /// (sequence ordering rail).
+  /// `'basket'` (drag item to target), `'place'` (place item into Top / Middle
+  /// / End position slot), `'sort'` (multi-bin category sorting), `'trace'`
+  /// (finger-tracing canvas), or `'order'` (sequence ordering rail).
   final String dragMode;
 
   /// Optional glyph/letter/shape to trace when [dragMode] is `'trace'`.
   final String? traceTarget;
+
+  /// Ordered labels for [dragMode] == `'order'` (in the correct final order).
+  /// Empty falls back to numbered `1, 2, 3` tiles.
+  final List<String> orderItems;
+
+  /// Target slot index when [dragMode] is `'place'`:
+  /// `0` = Top, `1` = Middle, `2` = End / Bottom.
+  final int? placeTargetIndex;
+
+  /// Concrete label for the draggable token when extracted from the step.
+  final String? dragItemLabel;
+
+  /// Concrete label for the drop target when extracted from the step.
+  final String? dragTargetLabel;
+
+  /// Sub-kind when [mechanic] is [StepMechanic.celebrate]:
+  /// `'physical'` (real movement/breath/song in the room),
+  /// `'offline'` (real-world / off-screen challenge),
+  /// `'action'` (on-screen interactive tap beat), or
+  /// `'takeaway'` (lesson summary / reflection).
+  final String? celebrateKind;
+
+  /// Category bins and items when [dragMode] is `'sort'`.
+  final SortCategoryPlan? sortPlan;
+}
+
+/// Multi-bin category sorting plan ("Sort into character and setting: ...").
+class SortCategoryPlan {
+  const SortCategoryPlan({
+    required this.bins,
+    required this.items,
+    required this.answers,
+  });
+
+  final List<String> bins;
+  final List<String> items;
+  final List<int> answers;
 }
 
 /// Visual scaffold for place-value / division problems.
@@ -391,8 +435,12 @@ StepPlayPlan planStep({
   final seed = item.id.hashCode ^ (stepIndex * 9973);
 
   // --- Explicit schema fields (locale-safe; preferred over EN heuristics) ---
-  final explicit =
-      _planFromExplicit(step, interaction: interaction, seed: seed);
+  final explicit = _planFromExplicit(
+    step,
+    itemId: item.id,
+    interaction: interaction,
+    seed: seed,
+  );
   if (explicit != null) return explicit;
 
   // --- Circuit builder ---
@@ -482,18 +530,12 @@ StepPlayPlan planStep({
       action.contains('order') ||
       action.contains('trace') ||
       interaction.contains('trace')) {
-    final mode = resolveDragMode(
+    return _buildDragPlan(
+      itemId: item.id,
       action: action,
       interaction: interaction,
       narration: narration,
-    );
-    return StepPlayPlan(
-      mechanic: StepMechanic.drag,
-      dragMode: mode,
-      traceTarget: mode == 'trace' ? extractTraceTarget(narration) : null,
-      promptHint: mode == 'trace'
-          ? 'Trace it with your finger!'
-          : (mode == 'order' ? 'Put them in order!' : 'Drag it in!'),
+      feedback: feedback,
     );
   }
 
@@ -504,16 +546,13 @@ StepPlayPlan planStep({
   // the youngest hands).
   final gesture = _gesturePrompt(action, interaction, narration);
   if (gesture != null) {
-    final mode = resolveDragMode(
+    return _buildDragPlan(
+      itemId: item.id,
       action: action,
       interaction: interaction,
       narration: narration,
-    );
-    return StepPlayPlan(
-      mechanic: StepMechanic.drag,
-      dragMode: mode,
-      traceTarget: mode == 'trace' ? extractTraceTarget(narration) : null,
-      promptHint: gesture,
+      feedback: feedback,
+      fallbackPrompt: gesture,
     );
   }
 
@@ -524,6 +563,7 @@ StepPlayPlan planStep({
   if (physical != null) {
     return StepPlayPlan(
       mechanic: StepMechanic.celebrate,
+      celebrateKind: action.contains('real-world') ? 'offline' : 'physical',
       promptHint: physical,
     );
   }
@@ -619,14 +659,17 @@ bool _hasDirective(String narration) =>
 /// A prompt naming the on-screen gesture the narration asks for, or null.
 String? _gesturePrompt(String action, String interaction, String narration) {
   final n = narration.toLowerCase();
-  final a = '$action $interaction';
-  if (a.contains('swipe') || RegExp(r'\bswipe\b').hasMatch(n)) {
+  final a = action.toLowerCase();
+  final ai = '$a ${interaction.toLowerCase()}';
+  if (ai.contains('swipe') || RegExp(r'\bswipe\b').hasMatch(n)) {
     return 'Swipe across the picture!';
   }
-  if (a.contains('slide') || RegExp(r'\bslide\b').hasMatch(n)) {
+  if (ai.contains('slide') || RegExp(r'\bslide\b').hasMatch(n)) {
     return 'Slide them together!';
   }
-  if (a.contains('draw') || RegExp(r'\bdraw|paint\b').hasMatch(n)) {
+  if (a != 'celebrate' &&
+      a != 'watch' &&
+      (a.contains('draw') || RegExp(r'\b(draw|paint)\b').hasMatch(n))) {
     return 'Drag your finger to draw!';
   }
   if (RegExp(r'\broll\b').hasMatch(n)) return 'Swipe to roll it!';
@@ -634,22 +677,57 @@ String? _gesturePrompt(String action, String interaction, String narration) {
 }
 
 /// A prompt for an action the child does with their body, or null.
+///
+/// Uses properly grouped whole-word boundaries (`\b(sing|hum)\b`, never
+/// `\bsing|hum\b`, which matched "single"!) and ignores non-physical science
+/// facts, quoted coding function names (`'wave'`), and explicit on-screen taps.
 String? _physicalPrompt(String action, String interaction, String narration) {
   final n = narration.toLowerCase();
-  final a = '$action $interaction';
-  if (a.contains('shake') || RegExp(r'\bshake\b').hasMatch(n)) {
+  final a = action.toLowerCase();
+
+  // Explicit physical step actions always win (check step action, NOT item
+  // interaction, so a lesson's closing takeaway never inherits `tap-breathe`).
+  if (a.contains('shake')) return 'Shake it — then tap!';
+  if (a.contains('wave')) return 'Wave — then tap!';
+  if (a.contains('breathe')) return 'Breathe with me — then tap!';
+  if (a.contains('stretch')) return 'Stretch up tall — then tap!';
+
+  // An explicit on-screen tap targeting a picture/button ("Tap the lungs",
+  // "Tap the drum", "Tap to explore", "Tap to call 'wave'") is not a room
+  // exercise unless it specifically asks to tap-and-clap/stomp/wave/sing.
+  if (a == 'tap' &&
+      RegExp(r'\btap\s+(?:the|to\s+(?!clap|stomp|wave\b|stretch|blow|sing))')
+          .hasMatch(n)) {
+    return null;
+  }
+
+  // Strip single-quoted identifiers (e.g. coding function `'wave'`).
+  final unquoted = n.replaceAll(RegExp(r"'[^']*'"), '');
+
+  if (RegExp(r'\bshake\b').hasMatch(unquoted) &&
+      !RegExp(r'make it shake').hasMatch(unquoted)) {
     return 'Shake it — then tap!';
   }
-  if (a.contains('wave') || RegExp(r'\bwave\b').hasMatch(n)) {
+  if (RegExp(r'\bwave\b').hasMatch(unquoted) &&
+      !RegExp(r'(?:see it|tap to)\s+wave').hasMatch(unquoted)) {
     return 'Wave — then tap!';
   }
-  if (a.contains('breathe') || RegExp(r'\bbreathe|blow\b').hasMatch(n)) {
+  if (RegExp(r'\bblow\s+(?:a\s+|one\s+more\s+)?(?:real\s+)?kiss\b')
+      .hasMatch(unquoted)) {
+    return 'Blow a kiss — then tap!';
+  }
+  if (RegExp(r'\b(breathe|blow)\b').hasMatch(unquoted) &&
+      !RegExp(r'(?:help us|eat and|grow,\s*eat and)\s+breathe')
+          .hasMatch(unquoted)) {
     return 'Breathe with me — then tap!';
   }
-  if (RegExp(r'\bclap|stomp|dance|wiggle|stretch\b').hasMatch(n)) {
+  if (RegExp(r'\b(clap|stomp|dance|wiggle|stretch)\b').hasMatch(unquoted) &&
+      !RegExp(r'(?:music,\s*and\s*dance|it\s+wiggles)').hasMatch(unquoted)) {
     return 'Do it with me — then tap!';
   }
-  if (RegExp(r'\bsing|hum\b').hasMatch(n)) return 'Sing along — then tap!';
+  if (RegExp(r'\b(sing|hum)\b').hasMatch(unquoted)) {
+    return 'Sing along — then tap!';
+  }
   // "real-world" steps send the child away from the glass ("Now touch YOUR
   // nose!"). Echo the instruction so the tap clearly means "I did it".
   if (a.contains('real-world')) {
@@ -657,6 +735,26 @@ String? _physicalPrompt(String action, String interaction, String narration) {
     return clause == null ? 'Do it for real — then tap!' : '$clause — then tap!';
   }
   return null;
+}
+
+final _offlineChallengeStart = RegExp(
+  r'^(?:sketch|write|find|name|ask|draw|run|test|measure|make|count|read|say|share|work out|describe|summari[sz]e|retell|give|check|watch|put|list|cut|fold|catch|look|argue|decide|listen|take|trace|next time|before you|at the end|add up|pick|point|roll|turn|pat|open|hide|peek|cover|crinkle|do you know|try|play|use|tell|show|help|choose|keep|practi[cs]e|plan|build|sort|spot|round|slide|press)\b',
+  caseSensitive: false,
+);
+
+/// Classifies a [StepMechanic.celebrate] step so the UI presents an honest,
+/// clear badge and action button rather than a mystery emoji circle.
+String classifyCelebrateKind({
+  required String action,
+  required String narration,
+  String? physicalPrompt,
+}) {
+  final a = action.toLowerCase();
+  if (a.contains('real-world')) return 'offline';
+  if (physicalPrompt != null) return 'physical';
+  if (a == 'tap') return 'action';
+  if (_offlineChallengeStart.hasMatch(narration.trimLeft())) return 'offline';
+  return 'takeaway';
 }
 
 /// "Now touch YOUR nose!" -> "Touch YOUR nose". Null when no instruction is
@@ -749,8 +847,9 @@ String _circuitModeFrom(String narration) =>
         : 'build';
 
 /// Resolves which interactive sub-mechanic a [StepMechanic.drag] step should
-/// render: `'trace'` (finger-tracing canvas), `'order'` (sequence rail), or
-/// `'basket'` (classic drag-into-basket).
+/// render: `'trace'` (finger-tracing canvas), `'place'` (Top / Middle / End
+/// positional placement), `'sort'` (multi-bin category sorting), `'order'`
+/// (sequence rail), or `'basket'` (labeled drag-to-target).
 String resolveDragMode({
   required String action,
   required String interaction,
@@ -766,15 +865,555 @@ String resolveDragMode({
           .hasMatch(n)) {
     return 'trace';
   }
+  if (extractPlaceTargetIndex(narration) != null) {
+    return 'place';
+  }
+  if (RegExp(
+    r'\b(?:sort\s+(?:these|into)|panga\s+(?:haya|hivi|hawa|kwa kawaida)|trie\b[^.!?]*:)\b',
+  ).hasMatch(n) && n.contains(':')) {
+    return 'sort';
+  }
   if (a.contains('order') ||
       a.contains('sequence') ||
       i.contains('order') ||
       RegExp(
-        r'\b(order|sequence|line up|arrange|sort|top|bottom|first|last|middle|big to small|small.*big|mpangilio|ordre|juu|chini|kwanza|mwisho|haut|bas|premier|dernier|ranger)\b',
+        r"\b(in order|into order|order the|order these|sequence|line up|arrange|big to small|small to big|small.*medium.*big|sort by height|oldest first|pyramid|backwards|build (a |the )?(sea )?chain|first,\s*next|mpangilio|kwa mpangilio|dans l['’]ordre|en ordre|mets-les en ordre|aligne|rangez le cycle)\b",
       ).hasMatch(n)) {
     return 'order';
   }
   return 'basket';
+}
+
+/// Returns the localized category bins, items, and expected bin indices for
+/// multi-item category sorting steps across EN / SW / FR.
+SortCategoryPlan? resolveSortCategoryPlan({
+  required String itemId,
+  required String narration,
+  String lang = 'en',
+}) {
+  final nl = narration.toLowerCase();
+  final isSortStep = nl.contains(':') &&
+      RegExp(r'\b(sort\s+(?:these|into)|panga\s+(?:haya|hivi|hawa|kwa kawaida)|trie)\b')
+          .hasMatch(nl);
+  if (!isSortStep) return null;
+
+  return switch (itemId) {
+    's08.reading.lesson.04' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Mhusika', 'Mandhari'],
+            items: ['Amina', 'Soko', 'Usiku wa manane', 'Mbwa mzee'],
+            answers: [0, 1, 1, 0],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Personnage', 'Lieu / Temps'],
+            items: ['Amina', 'Le marché', 'Minuit', 'Le vieux chien'],
+            answers: [0, 1, 1, 0],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Character', 'Setting'],
+            items: ['Amina', 'The market', 'Midnight', 'The old dog'],
+            answers: [0, 1, 1, 0],
+          ),
+      },
+    's08.science.lesson.04' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Gumu', 'Kiowevu', 'Gesi'],
+            items: ['Jiwe', 'Maziwa', 'Mvuke', 'Kijiko', 'Hewa'],
+            answers: [0, 1, 2, 0, 2],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Solide', 'Liquide', 'Gaz'],
+            items: ['Une pierre', 'Du lait', 'De la vapeur', 'Une cuillère', "De l'air"],
+            answers: [0, 1, 2, 0, 2],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Solid', 'Liquid', 'Gas'],
+            items: ['A stone', 'Milk', 'Steam', 'A spoon', 'Air'],
+            answers: [0, 1, 2, 0, 2],
+          ),
+      },
+    's08.social.lesson.03' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Mji mzima huamua', 'Familia moja huamua'],
+            items: ['Bustani mpya', 'Muda wa kulala', 'Njia ya basi'],
+            answers: [0, 1, 0],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Toute la ville décide', 'Une famille décide'],
+            items: ['Un parc', "L'heure du coucher", 'Une ligne de bus'],
+            answers: [0, 1, 0],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Whole town decides', 'One family decides'],
+            items: ['A new park', 'Bedtime', 'A bus route'],
+            answers: [0, 1, 0],
+          ),
+      },
+    's08.social.lesson.05' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Mzalishaji', 'Mlaji'],
+            items: [
+              'Mkulima analima mahindi',
+              'Familia inakula',
+              'Mshonaji anashona',
+            ],
+            answers: [0, 1, 0],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Producteur', 'Consommateur'],
+            items: [
+              'Un agriculteur',
+              'Une famille qui dîne',
+              'Un tailleur qui coud',
+            ],
+            answers: [0, 1, 0],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Producer', 'Consumer'],
+            items: [
+              'A farmer growing maize',
+              'A family eating dinner',
+              'A tailor sewing',
+            ],
+            answers: [0, 1, 0],
+          ),
+      },
+    's08.writing.lesson.01' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Kawaida', 'Si kawaida'],
+            items: ['walked', 'ran', 'jumped', 'ate'],
+            answers: [0, 1, 0, 1],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Régulier', 'Irrégulier'],
+            items: ['walked', 'ran', 'jumped', 'ate'],
+            answers: [0, 1, 0, 1],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Regular', 'Irregular'],
+            items: ['walked', 'ran', 'jumped', 'ate'],
+            answers: [0, 1, 0, 1],
+          ),
+      },
+    's09.social.lesson.01' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Hutungwa sheria', 'Hutekeleza', 'Huamua'],
+            items: [
+              'Kupitisha bajeti',
+              'Kumkamata mwizi',
+              'Kuamua sheria si ya haki',
+            ],
+            answers: [0, 1, 2],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Législatif', 'Exécutif', 'Judiciaire'],
+            items: [
+              'Voter un budget',
+              'Arrêter un voleur',
+              'Juger une loi injuste',
+            ],
+            answers: [0, 1, 2],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Makes laws', 'Carries out', 'Decides'],
+            items: [
+              'Passing a budget',
+              'Arresting a thief',
+              'Ruling a law unfair',
+            ],
+            answers: [0, 1, 2],
+          ),
+      },
+    's09.social.lesson.03' => switch (lang) {
+        'sw' => const SortCategoryPlan(
+            bins: ['Haki', 'Wajibu'],
+            items: ['Kwenda shule', 'Kuweka darasa safi', 'Kuwa salama'],
+            answers: [0, 1, 0],
+          ),
+        'fr' => const SortCategoryPlan(
+            bins: ['Droit', 'Devoir'],
+            items: ["Aller à l'école", 'Ranger la classe', 'Être en sécurité'],
+            answers: [0, 1, 0],
+          ),
+        _ => const SortCategoryPlan(
+            bins: ['Right', 'Responsibility'],
+            items: ['Going to school', 'Keeping the classroom tidy', 'Being safe'],
+            answers: [0, 1, 0],
+          ),
+      },
+    _ => null,
+  };
+}
+
+/// Detects a positional placement instruction ("Drag it to the top",
+/// "Drag them to the middle", "Drag it to the end", plus SW/FR equivalents).
+/// Returns `0` (Top), `1` (Middle), `2` (End/Bottom), or `null` when the step
+/// is not placing an item into a position slot.
+int? extractPlaceTargetIndex(String narration) {
+  final n = narration.toLowerCase();
+  // Don't hijack explicit multi-item ordering prompts ("beginning, middle, end").
+  if (RegExp(r'\b(in order|into order|pyramid|sequence|mpangilio|en ordre)\b')
+      .hasMatch(n)) {
+    return null;
+  }
+  final en = RegExp(
+    r'\b(?:drag|put|place|move|pull|slide)\b[^.!?]{0,42}\b(?:to|at|in)\s+(?:the\s+)?(top|middle|center|centre|bottom|end)\b',
+  ).firstMatch(n);
+  if (en != null) {
+    return switch (en.group(1)) {
+      'top' => 0,
+      'middle' || 'center' || 'centre' => 1,
+      'bottom' || 'end' => 2,
+      _ => null,
+    };
+  }
+  final sw = RegExp(
+    r'\b(?:vuta|buruta|weka|sogeza)\b[^.!?]{0,30}\b(juu|katikati|chini|mwisho|mwishoni)\b',
+  ).firstMatch(n);
+  if (sw != null) {
+    return switch (sw.group(1)) {
+      'juu' => 0,
+      'katikati' => 1,
+      'chini' || 'mwisho' || 'mwishoni' => 2,
+      _ => null,
+    };
+  }
+  final fr = RegExp(
+    r'\b(?:glisse|déplace|place|mets)\b[^.!?]{0,35}\b(en haut|au milieu|en bas|à la fin)\b',
+  ).firstMatch(n);
+  if (fr != null) {
+    return switch (fr.group(1)) {
+      'en haut' => 0,
+      'au milieu' => 1,
+      'en bas' || 'à la fin' => 2,
+      _ => null,
+    };
+  }
+  return null;
+}
+
+String _titleCaseChip(String raw) {
+  var s = raw.trim();
+  // Strip wrapping quotes and trailing punctuation.
+  s = s.replaceAll(RegExp(r"""^['"“”‘’]+|['"“”‘’.,!?…]+$"""), '').trim();
+  if (s.isEmpty) return '';
+  // Preserve single lowercase letters for spelling tasks ("c", "a", "t").
+  if (s.length == 1) return s;
+  return s[0].toUpperCase() + s.substring(1);
+}
+
+String _cleanOrderToken(String raw) {
+  var s = raw.trim();
+  s = s.replaceAll(
+    RegExp(
+      r'^(?:first|then|next|finally|and|last|a|an|kwanza|kisha|mwisho|na|puis|ensuite|enfin|et)\s+',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  s = s.replaceAll(
+    RegExp(r'\s+at the (?:top|bottom|middle|end)$', caseSensitive: false),
+    '',
+  );
+  return _titleCaseChip(s);
+}
+
+/// Reorders [items] to match the order they are confirmed in [feedback] when
+/// the narration deliberately presented them scrambled (e.g., water cycle or
+/// algorithm steps). Keeps [items] unchanged if [feedback] doesn't name them.
+List<String> _reconcileOrderWithFeedback(List<String> items, String feedback) {
+  if (items.length < 2 || feedback.trim().isEmpty) return items;
+  final fb = feedback.toLowerCase();
+  final positions = <int, int>{};
+  for (var i = 0; i < items.length; i++) {
+    final itemLower = items[i].toLowerCase();
+    var pos = fb.indexOf(itemLower);
+    if (pos < 0) {
+      // Try distinctive words (length >= 3) from the item.
+      final words = itemLower
+          .split(RegExp(r'[^a-z0-9\u00C0-\u024F]+'))
+          .where((w) => w.length >= 3 && !_orderStopWords.contains(w))
+          .toList();
+      for (final w in words) {
+        final idx = fb.indexOf(w);
+        if (idx >= 0 && (pos < 0 || idx < pos)) {
+          pos = idx;
+        }
+      }
+    }
+    if (pos >= 0) positions[i] = pos;
+  }
+  // Only reorder when every item is uniquely located in feedback.
+  if (positions.length != items.length) return items;
+  if (positions.values.toSet().length != items.length) return items;
+  final indices = List<int>.generate(items.length, (i) => i)
+    ..sort((a, b) => positions[a]!.compareTo(positions[b]!));
+  return [for (final i in indices) items[i]];
+}
+
+const _orderStopWords = <String>{
+  'the',
+  'and',
+  'for',
+  'you',
+  'your',
+  'them',
+  'into',
+  'from',
+  'with',
+  'that',
+  'this',
+  'were',
+  'out',
+  'two',
+  'one',
+  'are',
+  'was',
+};
+
+/// Extracts the concrete sequence items from an ordering step's [narration]
+/// and [feedback] (works in EN, SW, and FR). Returns an empty list when no
+/// explicit sequence can be parsed cleanly.
+List<String> extractOrderItems(String narration, String feedback) {
+  final n = narration.trim();
+  final lower = n.toLowerCase();
+
+  // 1. Number range: "numbers 1 to 5", "from 1 to 3".
+  final range = RegExp(r'\b(\d)\s+to\s+(\d)\b').firstMatch(lower);
+  if (range != null) {
+    final start = int.parse(range.group(1)!);
+    final end = int.parse(range.group(2)!);
+    if (end > start && end - start <= 5) {
+      return [for (var v = start; v <= end; v++) '$v'];
+    }
+  }
+
+  // 2. Reversed size prompt without explicit list: "big to small".
+  if (lower.contains('big to small')) {
+    return const ['Big', 'Medium', 'Small'];
+  }
+
+  // 3. Spelling letters: "Drag c, a, t in order."
+  final spell = RegExp(
+    r'\bdrag\s+([a-z0-9](?:\s*,\s*[a-z0-9]){1,5})\s+in\s+order\b',
+    caseSensitive: false,
+  ).firstMatch(n);
+  if (spell != null) {
+    return spell
+        .group(1)!
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  // 4. Colon-introduced list (EN/SW/FR): "Put ... in order: egg, tadpole, frog."
+  final colonIdx = n.indexOf(':');
+  if (colonIdx >= 0 && colonIdx + 2 < n.length) {
+    var tail = n.substring(colonIdx + 1).trim();
+    // Slash-separated quotes/clauses: "'A.' / 'B.' / 'C.'"
+    if (tail.contains(' / ')) {
+      final parts = tail
+          .split(' / ')
+          .map(_cleanOrderToken)
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (parts.length >= 2 && parts.length <= 5) {
+        return _reconcileOrderWithFeedback(parts, feedback);
+      }
+    }
+    // Trim to the first sentence ending unless it's ellipsis ("1, 2, 3...").
+    final sentEnd = RegExp(r'[.!?](?:\s|$)').firstMatch(tail);
+    if (sentEnd != null) {
+      tail = tail.substring(0, sentEnd.start).trim();
+    }
+    if (tail.contains(',')) {
+      final rawParts = tail.split(',');
+      final parts = <String>[];
+      for (final p in rawParts) {
+        final cleaned = _cleanOrderToken(p);
+        if (cleaned.isNotEmpty) parts.add(cleaned);
+      }
+      if (parts.length >= 2 && parts.length <= 5) {
+        return _reconcileOrderWithFeedback(parts, feedback);
+      }
+    }
+    // "X before Y" (e.g., "Getting dressed: socks before shoes.")
+    final before = RegExp(
+      r'^([A-Za-z\u00C0-\u024F\s]{2,24})\s+before\s+([A-Za-z\u00C0-\u024F\s]{2,24})$',
+      caseSensitive: false,
+    ).firstMatch(tail);
+    if (before != null) {
+      final a = _cleanOrderToken(before.group(1)!);
+      final b = _cleanOrderToken(before.group(2)!);
+      if (a.isNotEmpty && b.isNotEmpty) return [a, b];
+    }
+  }
+
+  // 5. "first, next, finally"
+  if (RegExp(r'\bfirst,\s*next,\s*finally\b', caseSensitive: false)
+      .hasMatch(n)) {
+    return const ['First', 'Next', 'Finally'];
+  }
+
+  // 6. Fallback to a clean comma-list opening the feedback ("Lost, found, home.")
+  final fbFirst = feedback.trim().split(RegExp(r'[.!?]')).first.trim();
+  if (fbFirst.contains(',') && fbFirst.length <= 48) {
+    final parts = fbFirst
+        .split(',')
+        .map(_cleanOrderToken)
+        .where((s) => s.isNotEmpty && s.length <= 20)
+        .toList();
+    if (parts.length >= 2 && parts.length <= 4) {
+      return parts;
+    }
+  }
+
+  return const [];
+}
+
+/// Extracts concrete draggable item and target labels from an English drag
+/// narration (e.g., `"The body paragraphs give... Drag them to the middle."` ->
+/// `('Body paragraphs', 'Middle')`; `"Sort the apple into the fruits group."` ->
+/// `('Apple', 'Fruits group')`).
+(String?, String?) extractDragLabels(String narration) {
+  final n = narration.trim();
+  if (n.isEmpty) return (null, null);
+
+  String? itemLabel;
+  String? targetLabel;
+
+  // Match "Drag/Sort/Put/Place <obj> to/into/in/on/onto <target>"
+  final dragTo = RegExp(
+    r"\b(?:drag|sort|put|place|move)\s+(?:the\s+|a\s+|an\s+)?([^.!?,'“”]{1,30}?)\s+(?:to|into|in|on|onto)\s+(?:the\s+)?(['‘][^'’]{1,28}['’]|[^.!?]{2,28})",
+    caseSensitive: false,
+  ).firstMatch(n);
+  if (dragTo != null) {
+    final rawItem = dragTo.group(1)!.trim();
+    final rawTarget = dragTo.group(2)!.trim();
+    if (!_pronoun.hasMatch(rawItem) &&
+        !RegExp(r'^(one|each|each one|them all)$', caseSensitive: false)
+            .hasMatch(rawItem)) {
+      itemLabel = _titleCaseChip(rawItem);
+    }
+    if (!RegExp(r'^(there|here|home|where it belongs|its hole|the basket)$',
+            caseSensitive: false)
+        .hasMatch(rawTarget)) {
+      targetLabel = _titleCaseChip(rawTarget);
+    }
+  } else {
+    // Match "Drag <obj>." without explicit target ("Drag the warm coat.")
+    final dragOnly = RegExp(
+      r'\b(?:drag|sort|put|place)\s+(?:the\s+|a\s+|an\s+)?([^.!?,]{2,26})',
+      caseSensitive: false,
+    ).firstMatch(n);
+    if (dragOnly != null) {
+      final rawItem = dragOnly.group(1)!.trim();
+      if (!_pronoun.hasMatch(rawItem) &&
+          !RegExp(r'^(only those|it over|it across|them together)$',
+                  caseSensitive: false)
+              .hasMatch(rawItem)) {
+        itemLabel = _titleCaseChip(rawItem);
+      }
+    }
+  }
+
+  // If the drag verb used a pronoun ("Drag it to the top", "Drag them to the
+  // middle"), recover the subject from the opening sentence!
+  if (itemLabel == null) {
+    final leadSubject = RegExp(
+      r'^(?:The|A|An)\s+([A-Za-z][A-Za-z\s-]{1,24}?)\s+(?:tells|give|gives|wraps|is|are|lives|uses|makes|carries|decides|goes|produces|consumes|help|helps)\b',
+    ).firstMatch(n);
+    if (leadSubject != null) {
+      itemLabel = _titleCaseChip(leadSubject.group(1)!);
+    } else {
+      final bareSubject = RegExp(
+        r'^([A-Z][a-z]+(?:\s+[a-z]+)?)\s+(?:is|are|goes|lives|uses|makes)\b',
+      ).firstMatch(n);
+      if (bareSubject != null &&
+          !RegExp(r'^(It|This|That|Here|There|Now|One|We|You|They)$')
+              .hasMatch(bareSubject.group(1)!)) {
+        itemLabel = _titleCaseChip(bareSubject.group(1)!);
+      }
+    }
+  }
+
+  // Trim overly long phrases so chips stay tidy.
+  if (itemLabel != null && itemLabel.length > 26) itemLabel = null;
+  if (targetLabel != null && targetLabel.length > 26) targetLabel = null;
+  return (itemLabel, targetLabel);
+}
+
+StepPlayPlan _buildDragPlan({
+  required String itemId,
+  required String action,
+  required String interaction,
+  required String narration,
+  required String feedback,
+  String? fallbackPrompt,
+}) {
+  final mode = resolveDragMode(
+    action: action,
+    interaction: interaction,
+    narration: narration,
+  );
+  if (mode == 'trace') {
+    return StepPlayPlan(
+      mechanic: StepMechanic.drag,
+      dragMode: 'trace',
+      traceTarget: extractTraceTarget(narration),
+      promptHint: fallbackPrompt ?? 'Trace it with your finger!',
+    );
+  }
+  if (mode == 'place') {
+    final targetIdx = extractPlaceTargetIndex(narration) ?? 1;
+    final (itemLabel, _) = extractDragLabels(narration);
+    final posHint = switch (targetIdx) {
+      0 => 'Drag to the top!',
+      1 => 'Drag to the middle!',
+      _ => 'Drag to the end!',
+    };
+    return StepPlayPlan(
+      mechanic: StepMechanic.drag,
+      dragMode: 'place',
+      placeTargetIndex: targetIdx,
+      dragItemLabel: itemLabel,
+      promptHint: posHint,
+    );
+  }
+  if (mode == 'sort') {
+    final sortPlan = resolveSortCategoryPlan(
+      itemId: itemId,
+      narration: narration,
+    );
+    if (sortPlan != null) {
+      return StepPlayPlan(
+        mechanic: StepMechanic.drag,
+        dragMode: 'sort',
+        sortPlan: sortPlan,
+        promptHint: 'Sort each one into the right group!',
+      );
+    }
+  }
+  if (mode == 'order') {
+    final items = extractOrderItems(narration, feedback);
+    return StepPlayPlan(
+      mechanic: StepMechanic.drag,
+      dragMode: 'order',
+      orderItems: items,
+      promptHint: 'Put them in order!',
+    );
+  }
+  final (itemLabel, targetLabel) = extractDragLabels(narration);
+  final basketHint = fallbackPrompt ??
+      (targetLabel != null ? 'Drag to $targetLabel!' : 'Drag it in!');
+  return StepPlayPlan(
+    mechanic: StepMechanic.drag,
+    dragMode: 'basket',
+    dragItemLabel: itemLabel,
+    dragTargetLabel: targetLabel,
+    promptHint: basketHint,
+  );
 }
 
 /// Extracts the letter, digit, or shape glyph a tracing step asks the child to
@@ -817,6 +1456,7 @@ String? extractTraceTarget(String narration) {
 /// it does today — but it now stages the right mechanic while doing so.
 StepPlayPlan? _planFromExplicit(
   LessonStep step, {
+  required String itemId,
   required String interaction,
   required int seed,
 }) {
@@ -973,45 +1613,44 @@ StepPlayPlan? _planFromExplicit(
       // first and never consults the gesture prompts, so a declared mechanic
       // must not either, or a tracing step starts saying "draw".
       final act = step.action.toLowerCase();
-      final mode = resolveDragMode(
-        action: act,
-        interaction: interaction,
-        narration: step.narration,
-      );
-      final target =
-          mode == 'trace' ? extractTraceTarget(step.narration) : null;
       final dragFamily = act.startsWith('drag') ||
           interaction.startsWith('drag') ||
           act.contains('order') ||
           act.contains('trace') ||
           interaction.contains('trace');
-      if (dragFamily) {
-        return StepPlayPlan(
-          mechanic: StepMechanic.drag,
-          dragMode: mode,
-          traceTarget: target,
-          promptHint: mode == 'trace'
-              ? 'Trace it with your finger!'
-              : (mode == 'order' ? 'Put them in order!' : 'Drag it in!'),
-        );
-      }
-      return StepPlayPlan(
-        mechanic: StepMechanic.drag,
-        dragMode: mode,
-        traceTarget: target,
-        promptHint: _gesturePrompt(step.action, interaction, step.narration) ??
-            'Drag it in!',
+      return _buildDragPlan(
+        itemId: itemId,
+        action: act,
+        interaction: interaction,
+        narration: step.narration,
+        feedback: step.feedback,
+        fallbackPrompt: dragFamily
+            ? null
+            : _gesturePrompt(step.action, interaction, step.narration),
       );
     case StepMechanic.celebrate:
-      // A declared celebrate is a do-it-in-the-room step (clap, shake, wave).
-      // Honour it whatever language the narration is in: `_physicalPrompt`
-      // only supplies the *wording*, and it reads English, so consulting it
-      // for the mechanic would turn every translated clapping step into a
-      // silent "Got it!".
+      // Distinguish genuine physical exercises, off-screen challenges,
+      // interactive taps, and lesson takeaways so the UI never shows a
+      // mismatched "Sing along" or mystery emoji circle.
+      final physical =
+          _physicalPrompt(step.action, interaction, step.narration);
+      final kind = classifyCelebrateKind(
+        action: step.action,
+        narration: step.narration,
+        physicalPrompt: physical,
+      );
+      final hint = switch (kind) {
+        'physical' => physical,
+        'offline' => step.action.toLowerCase().contains('real-world')
+            ? physical
+            : null,
+        'action' => _tapPrompt(step.narration),
+        _ => null,
+      };
       return StepPlayPlan(
         mechanic: StepMechanic.celebrate,
-        promptHint: _physicalPrompt(step.action, interaction, step.narration) ??
-            'Do it together, then tap!',
+        celebrateKind: kind,
+        promptHint: hint,
       );
     case StepMechanic.explain:
       // Author-declared watch/explain: nothing to hunt for, so the child

@@ -16,7 +16,7 @@ void useInstantSpeechEngine() {
       .setMockMethodCallHandler(
     _channel,
     (call) async => switch (call.method) {
-      'getLanguages' => ['en-US', 'fr-FR', 'sw-KE'],
+      'getLanguages' => ['en-US', 'fr-FR', 'sw-TZ'],
       'getVoices' => <Object>[],
       _ => 1,
     },

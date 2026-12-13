@@ -3887,7 +3887,7 @@
           "narration": "Look at the black and white swirls.",
           "action": "watch-2s",
           "feedback": "Soft chime as the swirl turns.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s01/step_sensory_lesson_01_0.png",
@@ -10646,7 +10646,7 @@
           "narration": "...4, 5! All in a row.",
           "action": "drag",
           "feedback": "'Four, five! Great ordering.'",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "scene",
             "ref": "counting.array",
@@ -14067,7 +14067,7 @@
           "narration": "You did it! They are together.",
           "action": "celebrate",
           "feedback": "Happy quacks.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_tracing_lesson_01_1.png",
@@ -14138,7 +14138,7 @@
           "narration": "You stayed on the road!",
           "action": "celebrate",
           "feedback": "Beep-beep! Great tracing.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_tracing_lesson_02_1.png",
@@ -14209,7 +14209,7 @@
           "narration": "You made a circle!",
           "action": "celebrate",
           "feedback": "A perfect circle!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "token",
             "ref": "circle",
@@ -14280,7 +14280,7 @@
           "narration": "You followed the zigzag!",
           "action": "celebrate",
           "feedback": "Zigzag done!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_tracing_lesson_04_1.png",
@@ -14351,7 +14351,7 @@
           "narration": "You traced an O!",
           "action": "celebrate",
           "feedback": "Well done!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_tracing_lesson_05_1.png",
@@ -14422,7 +14422,7 @@
           "narration": "You connected the dots!",
           "action": "celebrate",
           "feedback": "It's a kite!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s03/step_tracing_lesson_06_1.png",
@@ -17436,7 +17436,7 @@
         {
           "narration": "Names of places start with big letters too. Tap the K.",
           "action": "tap",
-          "feedback": "'K, like Kenya!'",
+          "feedback": "'K, like Kilimanjaro!'",
           "mechanic": "multiChoice",
           "visual": {
             "mode": "slot",
@@ -17444,8 +17444,8 @@
             "alt": "Names of places start with big letters too"
           },
           "choices": [
-            "Kenya (Big K)",
-            "kenya (little k)"
+            "Kilimanjaro (Big K)",
+            "kilimanjaro (little k)"
           ],
           "choiceIndex": 0
         },
@@ -18696,7 +18696,7 @@
           "narration": "You ordered them by size!",
           "action": "celebrate",
           "feedback": "Great sorting!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s04/step_math_lesson_05_1.png",
@@ -23363,7 +23363,7 @@
           "narration": "Order matters. Bread before eating!",
           "action": "tap",
           "feedback": "You sequenced it!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "token",
             "ref": "bread",
@@ -27601,7 +27601,7 @@
           "narration": "A bear lives in a den; a spider in a web.",
           "action": "drag",
           "feedback": "'Den and web. Animal homes!'",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_science_lesson_04_1.png",
@@ -28820,7 +28820,7 @@
           "narration": "A toy is nice, but it's a want.",
           "action": "drag",
           "feedback": "'Want. Fun to have, but not a must.'",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "token",
             "ref": "toy",
@@ -36051,7 +36051,7 @@
           "narration": "Two rules at once. Nice thinking!",
           "action": "tap",
           "feedback": "You sorted by two rules!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_02_1.png",
@@ -36190,7 +36190,7 @@
           "narration": "Steps in order make an algorithm!",
           "action": "tap",
           "feedback": "You made an algorithm!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s06/step_tech_lesson_03_1.png",
@@ -37745,7 +37745,7 @@
           "narration": "Sweets are 'sometimes' foods. Healthy foods are 'every day'.",
           "action": "tap",
           "feedback": "Eat the rainbow!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_health_lesson_03_1.png",
@@ -41210,7 +41210,7 @@
           "narration": "Retelling shows you understood.",
           "action": "tap",
           "feedback": "Great remembering!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s07/step_reading_lesson_05_1.png",
@@ -45618,7 +45618,7 @@
           "narration": "Every sentence needs a who and a doing-word.",
           "action": "tap",
           "feedback": "Nice writing!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
@@ -54893,18 +54893,18 @@
           "choiceIndex": 1
         },
         {
-          "narration": "Tap the capital that is wrong: 'My Sister lives in Kenya.'",
+          "narration": "Tap the capital that is wrong: 'My Sister lives in Tanzania.'",
           "action": "tap",
           "feedback": "Sister. It is a word for a person, not that person's name.",
           "mechanic": "multiChoice",
           "visual": {
             "mode": "scene",
             "ref": "sentence.card",
-            "alt": "The capital that is wrong: 'My Sister lives in Kenya.'"
+            "alt": "The capital that is wrong: 'My Sister lives in Tanzania.'"
           },
           "choices": [
             "Sister",
-            "Kenya"
+            "Tanzania"
           ],
           "choiceIndex": 0
         },
@@ -55138,7 +55138,7 @@
           "narration": "'can' + 'not' = can't.",
           "action": "drag",
           "feedback": "'can't'. Short and handy.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s08/step_writing_lesson_04_1.png",
@@ -55569,7 +55569,7 @@
         {
           "type": "image",
           "ref": "img/s08/capitals_names.png",
-          "desc": "Kenya, and My at the start"
+          "desc": "Tanzania, and My at the start"
         }
       ],
       "questions": [
@@ -55637,14 +55637,14 @@
           }
         },
         {
-          "prompt": "Which word in 'my sister lives in kenya' needs a capital?",
+          "prompt": "Which word in 'my sister lives in tanzania' needs a capital?",
           "options": [
             {
-              "label": "Kenya, and My at the start",
+              "label": "Tanzania, and My at the start",
               "asset": "img/s08/capitals_names.png"
             },
             {
-              "label": "Sister and Kenya",
+              "label": "Sister and Tanzania",
               "asset": null
             }
           ],
@@ -55654,7 +55654,7 @@
           "visual": {
             "mode": "slot",
             "ref": "img/s08/q_writing_quiz_01_3.png",
-            "alt": "Which word in 'my sister lives in kenya' needs a capital?"
+            "alt": "Which word in 'my sister lives in tanzania' needs a capital?"
           }
         }
       ]
@@ -57007,7 +57007,7 @@
           "narration": "Good algorithms have steps in the right order.",
           "action": "tap",
           "feedback": "You think like a coder.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_coding_lesson_06_1.png",
@@ -59810,7 +59810,7 @@
           "narration": "Signal words like 'because' and 'so' show the link.",
           "action": "tap",
           "feedback": "Nicely connected.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_reading_lesson_03_1.png",
@@ -64565,7 +64565,7 @@
           "narration": "Words like 'then' and 'after that' connect ideas.",
           "action": "tap",
           "feedback": "Smooth writing.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s09/step_writing_lesson_02_1.png",
@@ -67937,7 +67937,7 @@
           "narration": "Multiply top and bottom by the same number: 1/2 × 2/2 = 2/4.",
           "action": "tap",
           "feedback": "That's the rule for equal fractions.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "scene",
             "ref": "fraction.bars",
@@ -71496,7 +71496,7 @@
           "narration": "A web has many connected chains. Remove one animal and others are affected.",
           "action": "tap",
           "feedback": "Everything in nature is linked.",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s10/step_science_lesson_04_2.png",
@@ -74371,12 +74371,18 @@
           "narration": "Tap the job of the introduction.",
           "action": "tap",
           "feedback": "To say the main idea and make the reader want the rest.",
-          "mechanic": "tap",
+          "mechanic": "multiChoice",
           "visual": {
             "mode": "token",
             "ref": "job",
             "alt": "The job of the introduction"
-          }
+          },
+          "choices": [
+            "Say the main idea",
+            "List every detail",
+            "Wrap up the essay"
+          ],
+          "choiceIndex": 0
         },
         {
           "narration": "Tap what belongs in the body paragraphs and nowhere else.",

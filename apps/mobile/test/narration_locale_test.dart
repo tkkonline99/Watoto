@@ -10,13 +10,13 @@ void main() {
 
   group('locale resolution', () {
     test('prefers the first tag in the chain when the device has it', () {
-      expect(resolve('sw', ['en-US', 'sw-KE', 'sw-TZ']), 'sw-KE');
+      expect(resolve('sw', ['en-US', 'sw-KE', 'sw-TZ']), 'sw-TZ');
       expect(resolve('fr', ['fr-CA', 'fr-FR']), 'fr-FR');
     });
 
     test('falls back down the chain rather than giving up', () {
-      // A Tanzanian device with only sw-TZ must still speak Swahili.
-      expect(resolve('sw', ['en-US', 'sw-TZ']), 'sw-TZ');
+      // A device with only sw-KE must still speak Swahili when sw-TZ is absent.
+      expect(resolve('sw', ['en-US', 'sw-KE']), 'sw-KE');
       expect(resolve('fr', ['en-US', 'fr-CA']), 'fr-CA');
       expect(resolve('en', ['en-GB']), 'en-GB');
     });
@@ -31,8 +31,8 @@ void main() {
     });
 
     test('tolerates the tag shapes engines actually report', () {
-      // Android returns sw_KE, some web engines lowercase everything.
-      expect(resolve('sw', ['sw_KE']), 'sw-KE');
+      // Android returns sw_TZ, some web engines lowercase everything.
+      expect(resolve('sw', ['sw_TZ']), 'sw-TZ');
       expect(resolve('fr', ['FR-fr']), 'fr-FR');
     });
 

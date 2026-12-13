@@ -101,6 +101,68 @@ void main() {
         isNull,
       );
     });
+
+    test('Windows/Chrome prefers female Zira over male David and Mark', () {
+      // Alphabetically "David" sorts before "Zira" and browsers omit gender.
+      final best = pick([
+        {'name': 'Microsoft David - English (United States)', 'locale': 'en-US'},
+        {'name': 'Microsoft Mark - English (United States)', 'locale': 'en-US'},
+        {'name': 'Microsoft Zira - English (United States)', 'locale': 'en-US'},
+      ]);
+      expect(best?['name'], contains('Zira'));
+    });
+
+    test('Edge prefers young-female Natural voices over male Natural voices', () {
+      final best = pick([
+        {
+          'name': 'Microsoft Andrew Online (Natural) - English (United States)',
+          'locale': 'en-US',
+        },
+        {
+          'name': 'Microsoft Brian Online (Natural) - English (United States)',
+          'locale': 'en-US',
+        },
+        {
+          'name': 'Microsoft Ava Online (Natural) - English (United States)',
+          'locale': 'en-US',
+        },
+        {'name': 'Microsoft Zira - English (United States)', 'locale': 'en-US'},
+      ]);
+      expect(best?['name'], contains('Ava'));
+    });
+
+    test('Swahili and French prefer young-female voices over male voices', () {
+      final swBest = NarrationController.pickVoice([
+        {
+          'name': 'Microsoft Daudi Online (Natural) - Swahili (Tanzania)',
+          'locale': 'sw-TZ',
+        },
+        {
+          'name': 'Microsoft Rehema Online (Natural) - Swahili (Tanzania)',
+          'locale': 'sw-TZ',
+        },
+      ], 'sw-TZ');
+      expect(swBest?['name'], contains('Rehema'));
+
+      final frBest = NarrationController.pickVoice([
+        {
+          'name': 'Microsoft Henri Online (Natural) - French (France)',
+          'locale': 'fr-FR',
+        },
+        {
+          'name': 'Microsoft Eloise Online (Natural) - French (France)',
+          'locale': 'fr-FR',
+        },
+      ], 'fr-FR');
+      expect(frBest?['name'], contains('Eloise'));
+    });
+
+    test('still falls back to a male voice if no female voice exists on device', () {
+      final best = pick([
+        {'name': 'Microsoft David - English (United States)', 'locale': 'en-US'},
+      ]);
+      expect(best?['name'], contains('David'));
+    });
   });
 
   group('one line at a time', () {

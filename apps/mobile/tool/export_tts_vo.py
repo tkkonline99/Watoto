@@ -35,8 +35,8 @@ OUT_ROOT = MOBILE / "assets" / "audio"
 # Warm, kid-friendly neural voices (verified via edge_tts.list_voices).
 VOICES = {
     "en": "en-US-AriaNeural",
-    "fr": "fr-FR-DeniseNeural",
-    "sw": "sw-KE-ZuriNeural",
+    "fr": "fr-FR-EloiseNeural",
+    "sw": "sw-TZ-RehemaNeural",
 }
 
 # Slightly slower / warmer for younger stages.

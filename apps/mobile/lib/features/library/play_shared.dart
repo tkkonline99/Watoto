@@ -319,11 +319,11 @@ bool stageShowsPrompt(StepMechanic mechanic) => switch (mechanic) {
 bool stageShowsEmoji(StepMechanic mechanic) => switch (mechanic) {
       StepMechanic.tap ||
       StepMechanic.multiChoice ||
-      StepMechanic.celebrate ||
       StepMechanic.count ||
       StepMechanic.drag ||
       StepMechanic.explain =>
         true,
+      StepMechanic.celebrate ||
       StepMechanic.numberAnswer ||
       StepMechanic.buildArray ||
       StepMechanic.codeRun ||

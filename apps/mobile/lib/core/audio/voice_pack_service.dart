@@ -2,7 +2,7 @@
 ///
 /// Families on devices without a stock Swahili or French TTS voice — or
 /// parents who want the studio-warm neural voiceover (`en-US-AnaNeural`,
-/// `sw-KE-ZuriNeural`, `fr-FR-EloiseNeural`) offline — can download a per-
+/// `sw-TZ-RehemaNeural`, `fr-FR-EloiseNeural`) offline — can download a per-
 /// language `.zip` pack from the `voice-pack-v1` release without bloating the
 /// base Play Store / App Store download.
 ///
@@ -62,12 +62,12 @@ const voicePackCatalog = <VoicePackCatalogEntry>[
   ),
   VoicePackCatalogEntry(
     langCode: 'sw',
-    voiceName: 'Zuri Neural (sw-KE)',
+    voiceName: 'Rehema Neural (sw-TZ)',
     approxSizeMb: 60,
   ),
   VoicePackCatalogEntry(
     langCode: 'fr',
-    voiceName: 'Denise Neural (fr-FR)',
+    voiceName: 'Eloise Neural (fr-FR)',
     approxSizeMb: 60,
   ),
 ];
