@@ -532,8 +532,12 @@ class _LessonViewState extends ConsumerState<_LessonView> {
         ? StepPlayPlan(
             mechanic: rawPlan.mechanic,
             dragMode: rawPlan.dragMode,
+            answer: rawPlan.answer,
             traceTarget: rawPlan.traceTarget,
             placeTargetIndex: rawPlan.placeTargetIndex,
+            writeSeedText:
+                extractWriteSeedText(loc.stepNarration(_step)) ??
+                    rawPlan.writeSeedText,
             sortPlan: rawPlan.dragMode == 'sort'
                 ? resolveSortCategoryPlan(
                     itemId: widget.item.id,
@@ -542,10 +546,15 @@ class _LessonViewState extends ConsumerState<_LessonView> {
                   )
                 : null,
             orderItems: rawPlan.dragMode == 'order'
-                ? extractOrderItems(
-                    loc.stepNarration(_step),
-                    loc.stepFeedback(_step),
-                  )
+                ? () {
+                    final localizedOrders = extractOrderItems(
+                      loc.stepNarration(_step),
+                      loc.stepFeedback(_step),
+                    );
+                    return localizedOrders.isNotEmpty
+                        ? localizedOrders
+                        : rawPlan.orderItems;
+                  }()
                 : const [],
             promptHint: rawPlan.promptHint,
           )
@@ -598,6 +607,8 @@ class _LessonViewState extends ConsumerState<_LessonView> {
       key: ValueKey('step-$_step'),
       plan: plan,
       prompt: stepPrompt,
+      narration: loc.stepNarration(_step),
+      sourceNarration: narrationEn,
       emoji: emoji,
       choice: choice,
       done: _interacted,

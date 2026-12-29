@@ -52,7 +52,7 @@ VISUAL_MODES = {"token", "scene", "slot"}
 SCENES = {
     "counting.array", "counting.tens-and-units", "arithmetic.number-sentence",
     "fraction.bars", "shape.loose-objects", "glyph.trace", "audio.waveform",
-    "colour.field", "sentence.card",
+    "colour.field", "sentence.card", "clock.face",
 }
 
 def load(path):

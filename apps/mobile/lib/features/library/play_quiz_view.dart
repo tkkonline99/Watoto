@@ -39,6 +39,8 @@ class QuizViewState extends ConsumerState<QuizView> {
   int _q = 0;
   bool _wrongThisQ = false;
   bool _answeredThisQ = false;
+  int? _pickedCorrectIndex;
+  final Set<int> _pickedWrongIndices = {};
   int _firstTryCorrect = 0;
   int _retries = 0;
   String? _feedback;
@@ -232,6 +234,7 @@ class QuizViewState extends ConsumerState<QuizView> {
     final l10n = AppLocalizations.of(context);
     if (index == question.answer) {
       _answeredThisQ = true;
+      _pickedCorrectIndex = index;
       final origQ = _origQuestionIndices.length > _q
           ? _origQuestionIndices[_q]
           : _q;
@@ -266,6 +269,7 @@ class QuizViewState extends ConsumerState<QuizView> {
     } else {
       setState(() {
         _wrongThisQ = true;
+        _pickedWrongIndices.add(index);
         _retries++;
         _feedback = question.retryFeedback;
         _feedbackGood = false;
@@ -286,6 +290,8 @@ class QuizViewState extends ConsumerState<QuizView> {
         _q++;
         _wrongThisQ = false;
         _answeredThisQ = false;
+        _pickedCorrectIndex = null;
+        _pickedWrongIndices.clear();
         _feedback = null;
         _hintHideIndex = null;
         _hintShown = false;
@@ -370,6 +376,15 @@ class QuizViewState extends ConsumerState<QuizView> {
     final origQ = _origQuestionIndices.length > _q
         ? _origQuestionIndices[_q]
         : _q;
+    final sourcePrompt = origQ < widget.item.questions.length
+        ? widget.item.questions[origQ].prompt
+        : '';
+    // Keep live procedural numbers from question.prompt while supplying
+    // non-numeric English keywords from sourcePrompt so scenes (colours,
+    // fractions, clock hands, ten-frames, animal counts) match in FR and SW too.
+    final sceneText = sourcePrompt.isEmpty || sourcePrompt == question.prompt
+        ? question.prompt
+        : '${question.prompt} ${sourcePrompt.replaceAll(RegExp(r'\d+'), '')}';
     final optionAssetsDistinct = question.options.every(
           (o) => o.asset != null && o.asset!.trim().isNotEmpty,
         ) &&
@@ -396,15 +411,10 @@ class QuizViewState extends ConsumerState<QuizView> {
         stageVisual: ExcludeSemantics(
           child: VisualStage(
             visual: question.visual,
-            fallbackEmoji: illustrationFor(question.prompt) ?? '❓',
+            fallbackEmoji: illustrationFor(sceneText) ?? '❓',
             data: SceneData(
-              // A counting scene has to draw the number the question is
-              // about. Without this it drew its default of five for "How
-              // many balls?" while the answers were 1, 2 and 3 — a child who
-              // counted the picture was being told the wrong thing, which is
-              // the same fault as the tin of food wearing a different hat.
               count: _countFromQuestion(question, origQ),
-              text: question.prompt,
+              text: sceneText,
             ),
           ),
         ),
@@ -439,30 +449,42 @@ class QuizViewState extends ConsumerState<QuizView> {
                             horizontal: 14,
                             vertical: 10,
                           ),
-                          decoration: answerCardDecoration(),
+                          decoration: answerCardDecoration(
+                            highlight: _pickedCorrectIndex == i,
+                            wrong: _pickedWrongIndices.contains(i),
+                          ),
                           child: Row(
                             children: [
-                              // Illustrate concrete answers ("Ball" → ⚽, "The dog" → 🐶)
-                              // from the English source label (skipping reading-decoding quizzes),
-                              // or fall back to each option's declared asset when distinct.
-                              if (_quizOptionPicture(question.options[i].label)
+                              // Illustrate concrete answers ("Ball" → ⚽, "The dog" → 🐶,
+                              // "Clapping bunny" → 🐰+👏, "Four apples" → 4×🍎) from the
+                              // canonical English label so EN, FR, and SW all match.
+                              if (_quizOptionPicture(
+                                        question.options[i].sourceLabel ??
+                                            question.options[i].label,
+                                        promptContext: sourcePrompt,
+                                      )
                                       case final pic?
                                   when !widget.item.reading) ...[
                                 AnswerPictureDisc(
                                   glyph: pic.glyph,
                                   photoAsset: pic.photo,
-                                  size: 44,
+                                  badge: pic.badge,
+                                  tintColor: pic.tint,
+                                  repeatCount: pic.count,
+                                  glyphScale: pic.scale,
+                                  size: 46,
                                 ),
                                 const SizedBox(width: 14),
                               ] else if (optionAssetsDistinct) ...[
                                 AnswerPictureDisc(
                                   glyph: illustrationFor(
-                                        question.options[i].label,
+                                        question.options[i].sourceLabel ??
+                                            question.options[i].label,
                                       ) ??
                                       '⭐',
                                   photoAsset:
                                       'assets/images/${question.options[i].asset!.trim()}',
-                                  size: 44,
+                                  size: 46,
                                 ),
                                 const SizedBox(width: 14),
                               ],
@@ -472,6 +494,12 @@ class QuizViewState extends ConsumerState<QuizView> {
                                   style: answerLabelStyle,
                                 ),
                               ),
+                              if (_pickedCorrectIndex == i)
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: WatotoColors.leaf,
+                                  size: 24,
+                                ),
                             ],
                           ),
                         ),
@@ -514,15 +542,211 @@ class QuizViewState extends ConsumerState<QuizView> {
   }
 }
 
-({String glyph, String? photo})? _quizOptionPicture(String label) {
+typedef _QuizOptionVisual = ({
+  String glyph,
+  String? photo,
+  String? badge,
+  Color? tint,
+  int? count,
+  double scale,
+});
+
+_QuizOptionVisual? _quizOptionPicture(
+  String label, {
+  String promptContext = '',
+}) {
   final exact = label.trim().toLowerCase();
+  if (exact.isEmpty) return null;
+
+  // Modifier cues (state, side, brightness, color, size, quantity) so contrast
+  // pairs ("Clapping bunny" vs "Sleeping bunny", "Plate with 3" vs "Plate with 1")
+  // never render two identical icons.
+  String? badge;
+  Color? tint;
+  double scale = 1.0;
+
+  if (RegExp(r'\b(sleeping|asleep)\b').hasMatch(exact)) {
+    badge = '💤';
+    tint = const Color(0xFF8E9AAF);
+  } else if (RegExp(r'\bawake\b').hasMatch(exact)) {
+    badge = '☀️';
+    tint = WatotoColors.sun;
+  } else if (RegExp(r'\bclapping\b').hasMatch(exact)) {
+    badge = '👏';
+    tint = WatotoColors.mango;
+  } else if (RegExp(r'\bwaving\b').hasMatch(exact)) {
+    badge = '👋';
+    tint = WatotoColors.sky;
+  } else if (RegExp(r'\bring(?:ing)?\b').hasMatch(exact)) {
+    badge = '✨';
+    tint = WatotoColors.sun;
+  } else if (RegExp(r'\bquiet\b').hasMatch(exact)) {
+    badge = '🤫';
+    tint = const Color(0xFF94A3B8);
+  } else if (RegExp(r'\b(?:open)\b').hasMatch(exact)) {
+    badge = '🔓';
+    tint = WatotoColors.leaf;
+  } else if (RegExp(r'\b(?:closed|shut)\b').hasMatch(exact)) {
+    badge = '🔒';
+  } else if (RegExp(r'\bleft\b').hasMatch(exact)) {
+    badge = '⬅️';
+    tint = WatotoColors.sky;
+  } else if (RegExp(r'\bright\b').hasMatch(exact)) {
+    badge = '➡️';
+    tint = WatotoColors.mango;
+  }
+
+  if (RegExp(r'\b(light\s+off|dim)\b').hasMatch(exact)) {
+    tint = WatotoColors.deep;
+  } else if (RegExp(r'\b(light\s+on|bright)\b').hasMatch(exact)) {
+    badge ??= '✨';
+    tint = WatotoColors.sun;
+  }
+
+  // Named colour overrides disc tint so "Red balloon" vs "Blue balloon" match!
+  if (RegExp(r'\bred\b').hasMatch(exact)) tint = WatotoColors.berry;
+  if (RegExp(r'\bblue\b').hasMatch(exact)) tint = WatotoColors.sky;
+  if (RegExp(r'\bgreen\b').hasMatch(exact)) tint = WatotoColors.leaf;
+  if (RegExp(r'\byellow\b').hasMatch(exact)) tint = WatotoColors.sun;
+  if (RegExp(r'\borange\b').hasMatch(exact)) tint = WatotoColors.mango;
+  if (RegExp(r'\bpurple\b').hasMatch(exact)) tint = const Color(0xFF9B6ADE);
+
+  // Relative size scaling ("Long snake" vs "Short snake", "The big bear" vs "The small bear")
+  if (RegExp(r'\b(big|bigger|biggest|long|longer|tall|taller)\b').hasMatch(exact)) {
+    scale = 1.12;
+  } else if (RegExp(r'\b(small|smaller|smallest|short|shorter|little|tiny)\b').hasMatch(exact)) {
+    scale = 0.62;
+  }
+
+  // Explicit quantity in option ("Four apples", "Two apples", "Plate with 3", "Group of 4", "Many flowers")
+  int? count;
+  final digitMatch = RegExp(r'\b([1-6])\b').firstMatch(exact);
+  if (digitMatch != null) {
+    count = int.parse(digitMatch.group(1)!);
+  } else {
+    for (final (w, n) in const [
+      ('one', 1),
+      ('two', 2),
+      ('three', 3),
+      ('four', 4),
+      ('five', 5),
+      ('six', 6),
+      ('many', 4),
+    ]) {
+      if (RegExp('\\b$w\\b').hasMatch(exact)) {
+        count = n;
+        break;
+      }
+    }
+  }
+
+  // Special explicit glyphs that lexicon alone conflates
+  if (exact == 'empty cup') {
+    return (
+      glyph: '🫙',
+      photo: null,
+      badge: null,
+      tint: const Color(0xFFCBD5E1),
+      count: null,
+      scale: 1.0,
+    );
+  }
+  if (exact == 'light off') {
+    return (
+      glyph: '🌑',
+      photo: null,
+      badge: null,
+      tint: WatotoColors.deep,
+      count: null,
+      scale: 0.9,
+    );
+  }
+  if (exact == 'light on') {
+    return (
+      glyph: '💡',
+      photo: null,
+      badge: '✨',
+      tint: WatotoColors.sun,
+      count: null,
+      scale: 1.05,
+    );
+  }
+  if (exact == 'music button') {
+    return (
+      glyph: '🎵',
+      photo: null,
+      badge: '🔊',
+      tint: WatotoColors.mango,
+      count: null,
+      scale: 1.0,
+    );
+  }
+  if (exact == 'quiet button') {
+    return (
+      glyph: '🔕',
+      photo: null,
+      badge: null,
+      tint: const Color(0xFF94A3B8),
+      count: null,
+      scale: 0.95,
+    );
+  }
+  if (exact.contains('feather')) {
+    return (
+      glyph: '🪶',
+      photo: null,
+      badge: null,
+      tint: tint,
+      count: null,
+      scale: scale,
+    );
+  }
+  if (exact.contains('bush')) {
+    return (
+      glyph: '🌿',
+      photo: null,
+      badge: badge,
+      tint: WatotoColors.leaf,
+      count: null,
+      scale: scale,
+    );
+  }
+
+  // When option says "Plate with 3" or "Group of 4", recover the counted item
+  // ("cookies", "stars", "apples") from promptContext!
+  if ((exact.startsWith('plate with ') || exact.startsWith('group of ')) &&
+      count != null) {
+    final ctxLower = promptContext.toLowerCase();
+    String? itemGlyph;
+    if (ctxLower.contains('cookie')) itemGlyph = '🍪';
+    if (ctxLower.contains('apple')) itemGlyph = '🍎';
+    if (ctxLower.contains('star')) itemGlyph = '⭐';
+    itemGlyph ??= illustrationFor(promptContext);
+    if (itemGlyph != null) {
+      return (
+        glyph: itemGlyph,
+        photo: null,
+        badge: null,
+        tint: tint,
+        count: count,
+        scale: 1.0,
+      );
+    }
+  }
+
   final exactEntry = lexiconLookup(exact);
   if (exactEntry != null) {
-    return (glyph: exactEntry.emoji, photo: optionPhotoAsset(exact));
+    return (
+      glyph: exactEntry.emoji,
+      photo: optionPhotoAsset(exact),
+      badge: badge,
+      tint: tint,
+      count: count,
+      scale: scale,
+    );
   }
-  final entry = lexiconEntryFor(label);
+  final entry = lexiconEntryFor(exact);
   if (entry == null || entry.category == lexDigitCategory) return null;
-  // Find matching word in label for optional real photograph lookup.
   String? matchedWord;
   for (final m in RegExp(r'[a-z]+', caseSensitive: false).allMatches(exact)) {
     final w = m.group(0)!;
@@ -531,8 +755,18 @@ class QuizViewState extends ConsumerState<QuizView> {
       break;
     }
   }
+  // Suppress static photo when a modifier badge/count/tint transforms the item
+  // (e.g. "Sleeping puppy" should show sleeping puppy art + 💤 rather than an
+  // awake daytime dog crop filling the circle).
+  final usePhoto = badge == null && (count == null || count <= 1) && matchedWord != null
+      ? optionPhotoAsset(matchedWord)
+      : null;
   return (
     glyph: entry.emoji,
-    photo: matchedWord != null ? optionPhotoAsset(matchedWord) : null,
+    photo: usePhoto,
+    badge: badge,
+    tint: tint,
+    count: count,
+    scale: scale,
   );
 }

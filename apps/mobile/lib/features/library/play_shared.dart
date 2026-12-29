@@ -260,10 +260,14 @@ class ReplayNarrationButton extends ConsumerWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: WatotoColors.sun,
+                    border: Border.all(
+                      color: Colors.white,
+                      width: 3,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: WatotoColors.deep.withValues(alpha: 0.14),
-                        blurRadius: 12,
+                        color: WatotoColors.mango.withValues(alpha: 0.28),
+                        blurRadius: 14,
                         offset: const Offset(0, 5),
                       ),
                     ],

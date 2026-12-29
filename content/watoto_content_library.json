@@ -702,8 +702,8 @@
           "correctFeedback": "Woof! The puppy woke up happy. 🐶",
           "retryFeedback": "Tap the puppy. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "puppy",
+            "mode": "slot",
+            "ref": "img/s01/q_cause_quiz_01_0.png",
             "alt": "The puppy is sleeping"
           }
         },
@@ -723,8 +723,8 @@
           "correctFeedback": "Up and wagging! You woke him.",
           "retryFeedback": "That puppy is still asleep. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "puppy",
+            "mode": "slot",
+            "ref": "img/s01/q_cause_quiz_01_1.png",
             "alt": "The puppy is up now!"
           }
         }
@@ -850,8 +850,8 @@
           "correctFeedback": "Yes! That one rang.",
           "retryFeedback": "That one is still. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "bell",
+            "mode": "slot",
+            "ref": "img/s01/q_cause_quiz_03_0.png",
             "alt": "Ting!, from the quiz 'What Made the Sound?'"
           }
         },
@@ -871,8 +871,8 @@
           "correctFeedback": "Shhh. All quiet.",
           "retryFeedback": "That one is ringing! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bell",
+            "mode": "slot",
+            "ref": "img/s01/q_cause_quiz_03_1.png",
             "alt": "The bell that is quiet now"
           }
         }
@@ -924,8 +924,8 @@
           "correctFeedback": "Bright! The light is on.",
           "retryFeedback": "That one is dark. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "lamp",
+            "mode": "slot",
+            "ref": "img/s01/q_cause_quiz_04_0.png",
             "alt": "The lamp that is glowing"
           }
         },
@@ -2539,8 +2539,8 @@
           "correctFeedback": "Clap, clap, clap! You found the one clapping.",
           "retryFeedback": "Find the one clapping. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "friend",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_01_0.png",
             "alt": "Teddy is clapping, from the quiz 'Do What Teddy Does'"
           }
         },
@@ -2560,8 +2560,8 @@
           "correctFeedback": "Shhh. Both are resting now.",
           "retryFeedback": "That bunny is clapping! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bunny",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_01_1.png",
             "alt": "Now Teddy is sleeping"
           }
         }
@@ -2634,8 +2634,8 @@
           "correctFeedback": "Still as a stone. Well spotted!",
           "retryFeedback": "That bear is waving! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bear",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_02_1.png",
             "alt": "Now tap the bear holding still"
           }
         }
@@ -2687,8 +2687,8 @@
           "correctFeedback": "Hello, bear! Wave back.",
           "retryFeedback": "That bear is still. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "bear",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_03_0.png",
             "alt": "The bear that is waving"
           }
         },
@@ -2708,8 +2708,8 @@
           "correctFeedback": "Still and calm.",
           "retryFeedback": "That bear is waving! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bear",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_03_1.png",
             "alt": "The bear sitting still"
           }
         }
@@ -2761,8 +2761,8 @@
           "correctFeedback": "Clap, clap! Join in.",
           "retryFeedback": "That bunny is asleep. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "bunny",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_04_0.png",
             "alt": "The bunny that is clapping"
           }
         },
@@ -2782,8 +2782,8 @@
           "correctFeedback": "Shhh. Sweet dreams.",
           "retryFeedback": "That bunny is clapping! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bunny",
+            "mode": "slot",
+            "ref": "img/s01/q_motor_quiz_04_1.png",
             "alt": "The bunny that is sleeping"
           }
         }
@@ -3442,8 +3442,8 @@
           "correctFeedback": "There he is! You found Teddy. 🧸",
           "retryFeedback": "Lift a cup and peek. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "cup",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_01_0.png",
             "alt": "Teddy hid behind a cup"
           }
         },
@@ -3463,8 +3463,8 @@
           "correctFeedback": "Found again! Teddy was there all along.",
           "retryFeedback": "Try the other cup!",
           "visual": {
-            "mode": "token",
-            "ref": "cup",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_01_1.png",
             "alt": "Teddy hid again — under the other cup this time"
           }
         }
@@ -3516,8 +3516,8 @@
           "correctFeedback": "Quack! You found the duck. 🦆",
           "retryFeedback": "Peek behind the other one. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "duck",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_02_0.png",
             "alt": "The duck hid behind a bush"
           }
         },
@@ -3537,8 +3537,8 @@
           "correctFeedback": "Quack-quack! Hidden is not gone.",
           "retryFeedback": "Peek behind the other one. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "duck",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_02_1.png",
             "alt": "Now the duck is behind the other bush"
           }
         }
@@ -3611,8 +3611,8 @@
           "correctFeedback": "Found again! Hidden is not gone.",
           "retryFeedback": "Try the other blanket!",
           "visual": {
-            "mode": "token",
-            "ref": "kitten",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_03_1.png",
             "alt": "Now the kitten hid on the right"
           }
         }
@@ -3664,8 +3664,8 @@
           "correctFeedback": "Open! Come on through.",
           "retryFeedback": "That one is shut. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "door",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_04_0.png",
             "alt": "The door that is open"
           }
         },
@@ -3685,8 +3685,8 @@
           "correctFeedback": "Shut tight. Knock-knock!",
           "retryFeedback": "That one is open! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "door",
+            "mode": "slot",
+            "ref": "img/s01/q_object_quiz_04_1.png",
             "alt": "The door that is shut"
           }
         }
@@ -4397,8 +4397,8 @@
           "correctFeedback": "Soft and sleepy. That one is dim.",
           "retryFeedback": "That one is bright! Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "star",
+            "mode": "slot",
+            "ref": "img/s01/q_sensory_quiz_01_1.png",
             "alt": "Now tap the star that is resting, soft and dim"
           }
         }
@@ -5368,8 +5368,8 @@
           "correctFeedback": "You matched them! A calf's mama is a cow. 🐄",
           "retryFeedback": "The calf says 'moo' too. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "mama",
+            "mode": "slot",
+            "ref": "img/s02/q_animals_quiz_01_0.png",
             "alt": "The calf to its mama"
           }
         },
@@ -8294,8 +8294,8 @@
           "correctFeedback": "You compared them. That plate has more.",
           "retryFeedback": "More means a bigger bunch. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "plate",
+            "mode": "slot",
+            "ref": "img/s02/q_numbers_quiz_03_0.png",
             "alt": "Which plate has more cookies?"
           }
         },
@@ -8315,8 +8315,8 @@
           "correctFeedback": "Fewer means a smaller bunch. Just one.",
           "retryFeedback": "Count them both again. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "plate",
+            "mode": "slot",
+            "ref": "img/s02/q_numbers_quiz_03_1.png",
             "alt": "Now tap the plate with fewer cookies"
           }
         }
@@ -11112,8 +11112,8 @@
           "correctFeedback": "Two is fewer. Well counted!",
           "retryFeedback": "That one has more. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "plate",
+            "mode": "slot",
+            "ref": "img/s03/q_counting_quiz_04_1.png",
             "alt": "Which plate has fewer?"
           }
         }
@@ -12938,8 +12938,8 @@
           "correctFeedback": "Full to the top!",
           "retryFeedback": "That one is empty. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "cup",
+            "mode": "slot",
+            "ref": "img/s03/q_patterns_quiz_04_0.png",
             "alt": "The full cup, from the quiz 'Full or Empty?'"
           }
         },
@@ -18941,8 +18941,8 @@
           "correctFeedback": "You compared them. That one is longer.",
           "retryFeedback": "Look end to end. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "snake",
+            "mode": "slot",
+            "ref": "img/s04/q_math_quiz_01_0.png",
             "alt": "Which snake is longer?"
           }
         },
@@ -18962,8 +18962,8 @@
           "correctFeedback": "Shorter. You compared them both.",
           "retryFeedback": "That one is the long one. Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "snake",
+            "mode": "slot",
+            "ref": "img/s04/q_math_quiz_01_1.png",
             "alt": "Now tap the snake that is shorter"
           }
         },
@@ -18983,8 +18983,8 @@
           "correctFeedback": "Bigger. Hold your hands wide!",
           "retryFeedback": "Look again at the two. Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "bear",
+            "mode": "slot",
+            "ref": "img/s04/q_math_quiz_01_2.png",
             "alt": "Which bear is bigger?"
           }
         }
@@ -19157,8 +19157,8 @@
           "correctFeedback": "Four is more than two.",
           "retryFeedback": "Count both groups. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "stars",
+            "mode": "slot",
+            "ref": "img/s04/q_math_quiz_03_0.png",
             "alt": "Which group has more stars?"
           }
         },
@@ -19178,8 +19178,8 @@
           "correctFeedback": "Fewer means less. Two is fewer than four.",
           "retryFeedback": "Count both groups first. Try again.",
           "visual": {
-            "mode": "token",
-            "ref": "stars",
+            "mode": "slot",
+            "ref": "img/s04/q_math_quiz_03_1.png",
             "alt": "Which group has fewer stars?"
           }
         },
@@ -28699,7 +28699,7 @@
           "narration": "We take turns on the slide. Why? To stay safe and fair.",
           "action": "tap",
           "feedback": "Rules are kind!",
-          "mechanic": "drag",
+          "mechanic": "explain",
           "visual": {
             "mode": "slot",
             "ref": "img/s05/step_social_lesson_02_1.png",
@@ -29202,8 +29202,8 @@
           "feedback": "Days of walking for one message!",
           "mechanic": "tap",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "slot",
+            "ref": "img/s05/step_social_lesson_06_2.png",
             "alt": "Long ago, letters went by hand"
           }
         },
@@ -35137,8 +35137,8 @@
           "feedback": "Then! Hard work, every week.",
           "mechanic": "tap",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "slot",
+            "ref": "img/s06/step_social_lesson_06_2.png",
             "alt": "Long ago, people washed clothes by hand"
           }
         },
@@ -38645,8 +38645,8 @@
           "correctFeedback": "Low light tells your body the night has come.",
           "retryFeedback": "Bright light keeps the brain awake. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "fall",
+            "mode": "slot",
+            "ref": "img/s07/q_health_quiz_04_1.png",
             "alt": "Which helps you fall asleep?"
           }
         },
@@ -39631,8 +39631,8 @@
           "feedback": "That whole trip is one hour.",
           "mechanic": "explain",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The big hand goes all the way round while the little one moves one number"
           }
         },
@@ -39665,8 +39665,8 @@
           "mechanic": "numberAnswer",
           "answer": 4,
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The little hand is on 4 and the big hand on 12"
           }
         },
@@ -40141,8 +40141,8 @@
           "correctFeedback": "6 o'clock. You read both hands.",
           "retryFeedback": "The little hand shows the hour. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The little hand is on 6, big hand on 12"
           }
         },
@@ -40162,8 +40162,8 @@
           "correctFeedback": "The little one, always. The big one counts minutes.",
           "retryFeedback": "Which moves more slowly? Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "Which hand tells you the hour?"
           }
         },
@@ -44189,8 +44189,8 @@
           "feedback": "That was hard work!",
           "mechanic": "tap",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "slot",
+            "ref": "img/s07/step_social_lesson_05_0.png",
             "alt": "Long ago, families washed clothes by hand. The washboard"
           }
         },
@@ -46793,7 +46793,7 @@
           "narration": "To draw a square, repeat 'forward, turn' 4 times. Use a loop x4. Tap to run.",
           "action": "tap",
           "feedback": "Four sides. A square from a loop.",
-          "mechanic": "drag",
+          "mechanic": "codeRun",
           "visual": {
             "mode": "token",
             "ref": "square",
@@ -49007,8 +49007,8 @@
           "feedback": "'Two-fifteen.'",
           "mechanic": "multiChoice",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The big hand on 3 means 15 minutes. With little hand past 2, it's 2:15"
           },
           "choices": [
@@ -49042,8 +49042,8 @@
           "feedback": "That is why a clock face is really a 5 times table in a circle.",
           "mechanic": "explain",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The big hand counts fives"
           }
         },
@@ -49054,8 +49054,8 @@
           "mechanic": "numberAnswer",
           "answer": 30,
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "The big hand is on 6"
           }
         },
@@ -49066,8 +49066,8 @@
           "mechanic": "numberAnswer",
           "answer": 45,
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "Now the big hand is on 9"
           }
         },
@@ -49077,8 +49077,8 @@
           "feedback": "They read the number, not the fives. 4 means 20 minutes.",
           "mechanic": "multiChoice",
           "visual": {
-            "mode": "token",
-            "ref": "hand",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "Someone read the big hand on 4 as 'four minutes past'"
           },
           "choices": [
@@ -56731,8 +56731,8 @@
           "feedback": "Three steps, one name. Now 'jump' means all three.",
           "mechanic": "drag",
           "visual": {
-            "mode": "token",
-            "ref": "spring",
+            "mode": "slot",
+            "ref": "img/s09/step_coding_lesson_04_3.png",
             "alt": "Make a function called 'jump': crouch, spring, land"
           }
         },
@@ -61867,8 +61867,8 @@
           "feedback": "Scissors are two levers. Most tools are a machine in disguise.",
           "mechanic": "celebrate",
           "visual": {
-            "mode": "token",
-            "ref": "lid",
+            "mode": "slot",
+            "ref": "img/s09/step_science_lesson_05_7.png",
             "alt": "Three simple machines in your kitchen: scissors, a tap handle, a jar lid"
           }
         }
@@ -67948,12 +67948,12 @@
           "narration": "Make a fraction equal to 1/3 by multiplying by 3/3.",
           "action": "tap",
           "feedback": "1/3 = 3/9. Nice!",
-          "mechanic": "drag",
           "visual": {
             "mode": "scene",
             "ref": "fraction.bars",
             "alt": "Make a fraction equal to 1/3 by multiplying by 3/3"
-          }
+          },
+          "mechanic": "drag"
         },
         {
           "narration": "Multiplying top and bottom by the same number changes the name, not the amount.",
@@ -72010,8 +72010,8 @@
           "correctFeedback": "A new moon. The lit side is facing away.",
           "retryFeedback": "Full moon is fully lit; the opposite is... try again!",
           "visual": {
-            "mode": "token",
-            "ref": "moon",
+            "mode": "slot",
+            "ref": "img/s10/q_science_quiz_01_0.png",
             "alt": "When we cannot see the lit Moon at all, it is a"
           }
         },
@@ -73188,8 +73188,8 @@
           ],
           "choiceIndex": 0,
           "visual": {
-            "mode": "token",
-            "ref": "key",
+            "mode": "slot",
+            "ref": "img/s10/step_social_lesson_04_2.png",
             "alt": "Maps use a compass and a key to help us read them"
           }
         },
@@ -73663,8 +73663,8 @@
           "correctFeedback": "A castle. Thick stone walls kept people safe.",
           "retryFeedback": "Think tall stone walls and a moat. Try again!",
           "visual": {
-            "mode": "token",
-            "ref": "home",
+            "mode": "slot",
+            "ref": "img/s10/q_social_quiz_01_0.png",
             "alt": "A large stone home built to defend against attackers was a"
           }
         },
@@ -75369,8 +75369,8 @@
           "correctFeedback": "Revising changes what you said; editing changes how it is written.",
           "retryFeedback": "There is no point spelling a sentence you are about to cut.",
           "visual": {
-            "mode": "token",
-            "ref": "job",
+            "mode": "slot",
+            "ref": "img/s10/q_writing_quiz_01_3.png",
             "alt": "Which job comes first: fixing a spelling, or adding a missing reason?"
           }
         }

@@ -171,33 +171,66 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
-              children: [
-                Text(topic?.emoji ?? '⭐', style: const TextStyle(fontSize: 44)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizedSubject(_topicName, lang),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        l10n.stageOf(stage, stageData.ageRange),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: WatotoColors.sky,
-                        ),
-                      ),
-                    ],
-                  ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: WatotoColors.sky.withValues(alpha: 0.22),
+                  width: 2,
                 ),
-              ],
+                boxShadow: [
+                  BoxShadow(
+                    color: WatotoColors.deep.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: WatotoColors.sun.withValues(alpha: 0.22),
+                    ),
+                    child: Text(
+                      topic?.emoji ?? '⭐',
+                      style: const TextStyle(fontSize: 34),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          localizedSubject(_topicName, lang),
+                          style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontSize: 23,
+                            height: 1.15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.stageOf(stage, stageData.ageRange),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: WatotoColors.sky,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (topicChoices.length > 1) ...[
               const SizedBox(height: 14),
@@ -435,59 +468,107 @@ class _PlayTile extends StatelessWidget {
         // not open it.
         child: ExcludeSemantics(
           child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            color: WatotoColors.sun.withValues(alpha: upNext ? 0.30 : 0.18),
-            borderRadius: BorderRadius.circular(14),
-            border: upNext
-                ? Border.all(color: WatotoColors.mango, width: 2)
-                : null,
-          ),
-          child: Row(
-            children: [
-              Text(
-                locked ? '🔒' : (_typeEmoji[item.type] ?? '⭐'),
-                style: const TextStyle(fontSize: 22),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: upNext
+                  ? WatotoColors.sun.withValues(alpha: 0.24)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: upNext
+                    ? WatotoColors.mango
+                    : done
+                        ? WatotoColors.leaf.withValues(alpha: 0.5)
+                        : WatotoColors.sky.withValues(alpha: 0.24),
+                width: upNext ? 2.5 : 2,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+              boxShadow: [
+                BoxShadow(
+                  color: WatotoColors.deep.withValues(alpha: 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
                 ),
-              ),
-              if (upNext) ...[
+              ],
+            ),
+            child: Row(
+              children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: WatotoColors.mango,
-                    borderRadius: BorderRadius.circular(999),
+                    color: switch (item.type) {
+                      LibraryType.lesson =>
+                        WatotoColors.sky.withValues(alpha: 0.16),
+                      LibraryType.quiz =>
+                        WatotoColors.mango.withValues(alpha: 0.18),
+                      LibraryType.story =>
+                        WatotoColors.berry.withValues(alpha: 0.16),
+                    },
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    l10n.upNext,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
+                    locked ? '🔒' : (_typeEmoji[item.type] ?? '⭐'),
+                    style: const TextStyle(fontSize: 22),
                   ),
                 ),
-                const SizedBox(width: 8),
-              ],
-              done
-                  ? const Text(doneMark, style: TextStyle(fontSize: 22))
-                  : const Icon(
-                      Icons.play_circle_fill,
-                      color: WatotoColors.mango,
-                      size: 28,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: 'Baloo2',
+                          fontSize: 17,
+                          height: 1.2,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${itemTypeLabel(l10n, item.type)} · +${item.xp} XP',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: WatotoColors.deep.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (upNext) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
                     ),
-            ],
+                    decoration: BoxDecoration(
+                      color: WatotoColors.mango,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      l10n.upNext,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                done
+                    ? const Text(doneMark, style: TextStyle(fontSize: 22))
+                    : const Icon(
+                        Icons.play_circle_fill,
+                        color: WatotoColors.mango,
+                        size: 30,
+                      ),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

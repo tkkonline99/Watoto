@@ -128,6 +128,8 @@ class SmartInteractionStage extends StatelessWidget {
   const SmartInteractionStage({
     super.key,
     this.prompt,
+    this.narration,
+    this.sourceNarration,
     required this.plan,
     required this.emoji,
     required this.onCompleted,
@@ -143,6 +145,12 @@ class SmartInteractionStage extends StatelessWidget {
   /// The plan's own hint is English — using it here would put an English line
   /// under a Swahili caption.
   final String? prompt;
+
+  /// Localized step narration (for contextual writing/typing/tracing inputs).
+  final String? narration;
+
+  /// Canonical English narration (for locale-independent mechanic signals).
+  final String? sourceNarration;
   final String emoji;
   final void Function({int? answer}) onCompleted;
   final VoidCallback onTapSound;
@@ -188,6 +196,8 @@ class SmartInteractionStage extends StatelessWidget {
       StepMechanic.celebrate => CelebrateStage(
           emoji: emoji,
           prompt: prompt,
+          narration: narration,
+          sourceNarration: sourceNarration,
           kind: plan.celebrateKind ?? 'takeaway',
           done: done,
           onCompleted: () => onCompleted(),
@@ -202,6 +212,8 @@ class SmartInteractionStage extends StatelessWidget {
       StepMechanic.drag => DragStage(
           emoji: emoji,
           prompt: prompt,
+          narration: narration,
+          sourceNarration: sourceNarration,
           dragMode: plan.dragMode,
           traceTarget: plan.traceTarget,
           orderItems: plan.orderItems,
@@ -209,6 +221,8 @@ class SmartInteractionStage extends StatelessWidget {
           dragItemLabel: plan.dragItemLabel,
           dragTargetLabel: plan.dragTargetLabel,
           sortPlan: plan.sortPlan,
+          targetNumber: plan.answer,
+          writeSeedText: plan.writeSeedText,
           onWrong: onWrong,
           onCompleted: () => onCompleted(),
         ),
@@ -243,6 +257,57 @@ class NumberAnswerStage extends StatefulWidget {
 class NumberAnswerStageState extends State<NumberAnswerStage> {
   String _buf = '';
   int? _wrongFlash;
+  final TextEditingController _padController = TextEditingController();
+
+  @override
+  void dispose() {
+    _padController.dispose();
+    super.dispose();
+  }
+
+  void _syncPadText(String next) {
+    _buf = next;
+    if (_padController.text != next) {
+      _padController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    }
+  }
+
+  void _evaluateBuffer() {
+    final answer = widget.plan.answer;
+    if (answer == null || _buf.isEmpty) return;
+    final typed = int.tryParse(_buf);
+    if (typed == null) return;
+    final target = '$answer';
+    if (typed == answer) {
+      HapticFeedback.lightImpact();
+      widget.onCorrect(typed);
+      return;
+    }
+    // Not a prefix of the answer, or already as long as the answer → reset.
+    // (Avoids the stuck "typed 1, answer is 21" dead-end.)
+    final isPrefix = target.startsWith(_buf);
+    if (!isPrefix || _buf.length >= target.length) {
+      HapticFeedback.heavyImpact();
+      widget.onWrong();
+      Timer(const Duration(milliseconds: 350), () {
+        if (mounted) {
+          setState(() => _syncPadText(''));
+        }
+      });
+    }
+  }
+
+  void _onKeyboardTyped(String raw) {
+    if (widget.done) return;
+    final digitsOnly = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    final clipped =
+        digitsOnly.length > 3 ? digitsOnly.substring(0, 3) : digitsOnly;
+    setState(() => _syncPadText(clipped));
+    _evaluateBuffer();
+  }
 
   void _pickDigit(int d) {
     if (widget.done) return;
@@ -267,30 +332,13 @@ class NumberAnswerStageState extends State<NumberAnswerStage> {
 
     // Pad mode — build multi-digit then check.
     final next = _buf.length < 3 ? '$_buf$d' : _buf;
-    setState(() => _buf = next);
-    final typed = int.tryParse(_buf);
-    if (typed == null) return;
-    final target = '$answer';
-    if (typed == answer) {
-      HapticFeedback.lightImpact();
-      widget.onCorrect(typed);
-      return;
-    }
-    // Not a prefix of the answer, or already as long as the answer → reset.
-    // (Avoids the stuck "typed 1, answer is 21" dead-end.)
-    final isPrefix = target.startsWith(_buf);
-    if (!isPrefix || _buf.length >= target.length) {
-      HapticFeedback.heavyImpact();
-      widget.onWrong();
-      Timer(const Duration(milliseconds: 350), () {
-        if (mounted) setState(() => _buf = '');
-      });
-    }
+    setState(() => _syncPadText(next));
+    _evaluateBuffer();
   }
 
   void _backspace() {
     if (widget.done || _buf.isEmpty) return;
-    setState(() => _buf = _buf.substring(0, _buf.length - 1));
+    setState(() => _syncPadText(_buf.substring(0, _buf.length - 1)));
   }
 
   @override
@@ -315,22 +363,61 @@ class NumberAnswerStageState extends State<NumberAnswerStage> {
       );
     }
 
+    final lang = Localizations.localeOf(context).languageCode;
+    final tapHint = switch (lang) {
+      'sw' => 'Gusa hapa',
+      'fr' => 'Touche ici',
+      _ => 'Tap here',
+    };
+
     return Column(
       children: [
         Container(
-          width: 120,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          width: 176,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: WatotoColors.sky.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(16),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: widget.done
+                  ? WatotoColors.leaf
+                  : WatotoColors.sky.withValues(alpha: 0.55),
+              width: 2.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: WatotoColors.deep.withValues(alpha: 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-          child: Text(
-            _buf.isEmpty ? '·' : _buf,
+          child: TextField(
+            key: const ValueKey('number-answer-textfield'),
+            controller: _padController,
+            enabled: !widget.done,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(3),
+            ],
             textAlign: TextAlign.center,
+            onChanged: _onKeyboardTyped,
             style: const TextStyle(
-              fontSize: 36,
+              fontSize: 34,
               fontWeight: FontWeight.w900,
               color: WatotoColors.deep,
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              hintText: tapHint,
+              hintStyle: TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: WatotoColors.sky.withValues(alpha: 0.7),
+              ),
             ),
           ),
         ),
@@ -707,35 +794,105 @@ class AnswerPictureDisc extends StatelessWidget {
     required this.glyph,
     this.photoAsset,
     this.size = 58,
+    this.badge,
+    this.tintColor,
+    this.repeatCount,
+    this.glyphScale = 1.0,
   });
 
   final String glyph;
   final String? photoAsset;
   final double size;
+  final String? badge;
+  final Color? tintColor;
+  final int? repeatCount;
+  final double glyphScale;
 
   @override
   Widget build(BuildContext context) {
-    final glyphChild = IllustratedGlyph(glyph: glyph, size: size * 0.72);
-    return Container(
-      width: size,
-      height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: WatotoColors.sun.withValues(alpha: 0.18),
-      ),
-      alignment: Alignment.center,
-      child: photoAsset == null
+    final count = (repeatCount ?? 1).clamp(1, 6);
+    final Widget innerContent;
+    if (count > 1) {
+      final miniSize = size * (count <= 2 ? 0.40 : (count <= 4 ? 0.34 : 0.28));
+      innerContent = Padding(
+        padding: EdgeInsets.all(size * 0.1),
+        child: Wrap(
+          spacing: 1.5,
+          runSpacing: 1.5,
+          alignment: WrapAlignment.center,
+          runAlignment: WrapAlignment.center,
+          children: [
+            for (var i = 0; i < count; i++)
+              IllustratedGlyph(glyph: glyph, size: miniSize),
+          ],
+        ),
+      );
+    } else {
+      final scaledSize = size * 0.72 * glyphScale.clamp(0.45, 1.15);
+      final glyphChild = IllustratedGlyph(glyph: glyph, size: scaledSize);
+      innerContent = photoAsset == null
           ? glyphChild
           : Image.asset(
               photoAsset!,
               width: size,
               height: size,
-              // The crop already centres the animal; cover fills the circle so
-              // there is no pale wedge between photo and rim.
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => glyphChild,
+            );
+    }
+
+    final baseDiscColor = tintColor != null
+        ? tintColor!.withValues(alpha: tintColor == WatotoColors.deep ? 0.82 : 0.24)
+        : WatotoColors.sun.withValues(alpha: 0.2);
+
+    final disc = Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: baseDiscColor,
+        border: Border.all(
+          color: (tintColor ?? WatotoColors.sun).withValues(alpha: 0.45),
+          width: 1.8,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: innerContent,
+    );
+
+    if (badge == null || badge!.isEmpty) return disc;
+    return SizedBox(
+      width: size + 4,
+      height: size + 4,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          disc,
+          Positioned(
+            right: -3,
+            bottom: -3,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: WatotoColors.deep.withValues(alpha: 0.14),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: Text(
+                badge!,
+                style: TextStyle(fontSize: (size * 0.30).clamp(11.0, 17.0)),
+              ),
             ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -745,19 +902,34 @@ class AnswerPictureDisc extends StatelessWidget {
 /// Lessons and quizzes used to disagree about what an answer looked like — a
 /// white card with a picture on one screen, a flat blue pill on the next —
 /// which made two halves of the same activity read as two different apps.
-BoxDecoration answerCardDecoration({bool highlight = false}) => BoxDecoration(
-      color: Colors.white,
+BoxDecoration answerCardDecoration({
+  bool highlight = false,
+  bool wrong = false,
+}) =>
+    BoxDecoration(
+      color: highlight
+          ? const Color(0xFFF1FBF5)
+          : wrong
+              ? const Color(0xFFFFF4F1)
+              : Colors.white,
       borderRadius: BorderRadius.circular(22),
       border: Border.all(
         color: highlight
             ? WatotoColors.leaf
-            : WatotoColors.sky.withValues(alpha: 0.25),
-        width: 3,
+            : wrong
+                ? WatotoColors.berry
+                : WatotoColors.sky.withValues(alpha: 0.28),
+        width: highlight || wrong ? 3.2 : 2.8,
       ),
       boxShadow: [
         BoxShadow(
-          color: WatotoColors.deep.withValues(alpha: 0.08),
-          blurRadius: 10,
+          color: (highlight
+                  ? WatotoColors.leaf
+                  : wrong
+                      ? WatotoColors.berry
+                      : WatotoColors.deep)
+              .withValues(alpha: highlight || wrong ? 0.16 : 0.08),
+          blurRadius: 12,
           offset: const Offset(0, 4),
         ),
       ],
@@ -831,12 +1003,16 @@ class CelebrateStage extends StatefulWidget {
     required this.emoji,
     required this.onCompleted,
     this.prompt,
+    this.narration,
+    this.sourceNarration,
     this.kind = 'takeaway',
     this.done = false,
   });
 
   final String emoji;
   final String? prompt;
+  final String? narration;
+  final String? sourceNarration;
   final String kind; // 'offline' | 'physical' | 'action' | 'takeaway'
   final bool done;
   final VoidCallback onCompleted;
@@ -921,6 +1097,9 @@ class _CelebrateStageState extends State<CelebrateStage> {
     final showSubtitle = widget.kind != 'action' &&
         widget.prompt != null &&
         widget.prompt!.trim().isNotEmpty;
+    final wantsWriting = (widget.kind == 'offline' || widget.kind == 'action') &&
+        (stepInvitesTyping(widget.sourceNarration ?? '') ||
+            stepInvitesTyping(widget.narration ?? ''));
 
     return Column(
       key: ValueKey('celebrate-stage-${widget.kind}'),
@@ -958,7 +1137,16 @@ class _CelebrateStageState extends State<CelebrateStage> {
             ),
           ),
         ],
-        const SizedBox(height: 16),
+        if (wantsWriting) ...[
+          const SizedBox(height: 14),
+          KidWritingPad(
+            narration: widget.narration ?? widget.sourceNarration ?? '',
+            sourceNarration: widget.sourceNarration ?? widget.narration ?? '',
+            done: _done,
+            onCompleted: _complete,
+          ),
+        ],
+        const SizedBox(height: 14),
         if (_done)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
@@ -1312,6 +1500,8 @@ class DragStage extends StatefulWidget {
     required this.emoji,
     required this.onCompleted,
     this.prompt,
+    this.narration,
+    this.sourceNarration,
     this.dragMode = 'basket',
     this.traceTarget,
     this.orderItems = const [],
@@ -1319,10 +1509,14 @@ class DragStage extends StatefulWidget {
     this.dragItemLabel,
     this.dragTargetLabel,
     this.sortPlan,
+    this.targetNumber,
+    this.writeSeedText,
     this.onWrong,
   });
   final String emoji;
   final String? prompt;
+  final String? narration;
+  final String? sourceNarration;
   final String dragMode;
   final String? traceTarget;
   final List<String> orderItems;
@@ -1330,6 +1524,8 @@ class DragStage extends StatefulWidget {
   final String? dragItemLabel;
   final String? dragTargetLabel;
   final SortCategoryPlan? sortPlan;
+  final int? targetNumber;
+  final String? writeSeedText;
   final VoidCallback? onWrong;
   final VoidCallback onCompleted;
   @override
@@ -1345,11 +1541,21 @@ class DragStageState extends State<DragStage> {
   int _sortedCount = 0;
   final Map<int, List<String>> _sortedIntoBins = {};
   late List<String> _shuffledOrder;
+  String? _customTraceLetter;
+  final TextEditingController _traceLetterController = TextEditingController();
+  final TextEditingController _spellingController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _shuffledOrder = _computeShuffledOrder(widget.orderItems);
+  }
+
+  @override
+  void dispose() {
+    _traceLetterController.dispose();
+    _spellingController.dispose();
+    super.dispose();
   }
 
   @override
@@ -1363,6 +1569,7 @@ class DragStageState extends State<DragStage> {
       _sortedCount = 0;
       _sortedIntoBins.clear();
       _wrongFlash = null;
+      _spellingController.clear();
     }
   }
 
@@ -1590,11 +1797,41 @@ class DragStageState extends State<DragStage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (widget.dragMode == 'write') {
+      return KidWritingPad(
+        narration: widget.narration ?? widget.sourceNarration ?? '',
+        sourceNarration: widget.sourceNarration ?? widget.narration ?? '',
+        seedText: widget.writeSeedText,
+        done: _done,
+        onCompleted: _finish,
+      );
+    }
+
+    if (widget.dragMode == 'baseTen') {
+      return BaseTenBuildStage(
+        target: widget.targetNumber ?? 23,
+        done: _done,
+        onWrong: widget.onWrong,
+        onCompleted: _finish,
+      );
+    }
+
     if (widget.dragMode == 'trace') {
-      final glyph = widget.traceTarget ?? widget.emoji;
+      final combinedNarr =
+          '${widget.sourceNarration ?? ''} ${widget.narration ?? ''}'
+              .toLowerCase();
+      final asksOwnLetter = widget.traceTarget == null &&
+          (combinedNarr.contains('own name') ||
+              combinedNarr.contains('first letter') ||
+              combinedNarr.contains('herufi ya kwanza') ||
+              combinedNarr.contains('première lettre'));
+      final glyph = _customTraceLetter ??
+          widget.traceTarget ??
+          (asksOwnLetter ? 'A' : widget.emoji);
       final starsLit = _done
           ? 3
           : (_strokePoints.length ~/ 3).clamp(0, 3);
+      final lang = Localizations.localeOf(context).languageCode;
       return Column(
         children: [
           Text(
@@ -1602,6 +1839,62 @@ class DragStageState extends State<DragStage> {
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 15, color: WatotoColors.sky),
           ),
+          if (asksOwnLetter) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: 240,
+              child: TextField(
+                key: const ValueKey('trace-own-letter-input'),
+                controller: _traceLetterController,
+                enabled: !_done,
+                textCapitalization: TextCapitalization.characters,
+                maxLength: 1,
+                textAlign: TextAlign.center,
+                onChanged: (val) {
+                  final ch = val.trim();
+                  if (ch.isNotEmpty) {
+                    setState(() {
+                      _customTraceLetter = ch.toUpperCase();
+                      _strokePoints.clear();
+                    });
+                  }
+                },
+                style: const TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: WatotoColors.deep,
+                ),
+                decoration: InputDecoration(
+                  counterText: '',
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  prefixIcon: const Icon(
+                    Icons.keyboard_rounded,
+                    color: WatotoColors.sky,
+                    size: 20,
+                  ),
+                  hintText: switch (lang) {
+                    'sw' => 'Gusa hapa kuandika herufi…',
+                    'fr' => 'Touche ici pour ta lettre…',
+                    _ => 'Tap here to type your letter…',
+                  },
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: WatotoColors.sky,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(
+                      color: WatotoColors.sky.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1945,6 +2238,11 @@ class DragStageState extends State<DragStage> {
     if (widget.dragMode == 'order') {
       if (widget.orderItems.isNotEmpty) {
         final placed = widget.orderItems.take(_orderedCount).toList();
+        final isSpellingWord = widget.orderItems.every(
+          (s) => s.length <= 2 && RegExp(r'^[a-zA-Z\u00C0-\u024F]+$').hasMatch(s),
+        );
+        final targetWord = isSpellingWord ? widget.orderItems.join() : '';
+        final lang = Localizations.localeOf(context).languageCode;
         return Column(
           children: [
             Text(
@@ -1979,10 +2277,14 @@ class DragStageState extends State<DragStage> {
                       ),
                     ),
                     child: Text(
-                      i < placed.length ? '${i + 1}. ${placed[i]}' : '${i + 1}. ___',
+                      isSpellingWord
+                          ? (i < placed.length ? placed[i] : '_')
+                          : (i < placed.length
+                              ? '${i + 1}. ${placed[i]}'
+                              : '${i + 1}. ___'),
                       style: TextStyle(
                         fontFamily: 'Baloo2',
-                        fontSize: 15,
+                        fontSize: isSpellingWord ? 20 : 15,
                         fontWeight: FontWeight.w800,
                         color: i < placed.length
                             ? WatotoColors.deep
@@ -1992,6 +2294,93 @@ class DragStageState extends State<DragStage> {
                   ),
               ],
             ),
+            if (isSpellingWord && !_done) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: 250,
+                child: TextField(
+                  key: const ValueKey('spelling-type-input'),
+                  controller: _spellingController,
+                  textAlign: TextAlign.center,
+                  autocorrect: false,
+                  onChanged: (raw) {
+                    if (_done) return;
+                    final typed = raw.trim().toLowerCase();
+                    final targetLower = targetWord.toLowerCase();
+                    if (typed == targetLower) {
+                      setState(() {
+                        _orderedCount = widget.orderItems.length;
+                        _placedChipIndices.addAll(
+                          List<int>.generate(_shuffledOrder.length, (i) => i),
+                        );
+                      });
+                      _finish();
+                      return;
+                    }
+                    // Sync matching prefix slots live as they type!
+                    var matchedSlots = 0;
+                    var consumed = '';
+                    final used = <int>{};
+                    for (var s = 0; s < widget.orderItems.length; s++) {
+                      final nextPart = widget.orderItems[s].toLowerCase();
+                      if (typed.startsWith(consumed + nextPart)) {
+                        consumed += nextPart;
+                        matchedSlots++;
+                        for (var c = 0; c < _shuffledOrder.length; c++) {
+                          if (!used.contains(c) &&
+                              _shuffledOrder[c].toLowerCase() == nextPart) {
+                            used.add(c);
+                            break;
+                          }
+                        }
+                      } else {
+                        break;
+                      }
+                    }
+                    setState(() {
+                      _orderedCount = matchedSlots;
+                      _placedChipIndices
+                        ..clear()
+                        ..addAll(used);
+                    });
+                  },
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                    color: WatotoColors.deep,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    prefixIcon: const Icon(
+                      Icons.keyboard_rounded,
+                      color: WatotoColors.sky,
+                      size: 20,
+                    ),
+                    hintText: switch (lang) {
+                      'sw' => 'Gusa hapa kuandika neno…',
+                      'fr' => 'Touche ici pour écrire le mot…',
+                      _ => 'Tap here to type the word…',
+                    },
+                    hintStyle: const TextStyle(
+                      fontSize: 13,
+                      letterSpacing: 0,
+                      fontWeight: FontWeight.w700,
+                      color: WatotoColors.sky,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: WatotoColors.sky.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             if (!_done)
               Wrap(
@@ -2234,4 +2623,594 @@ class _TraceStrokePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TraceStrokePainter oldDelegate) =>
       oldDelegate.points.length != points.length || oldDelegate.done != done;
+}
+
+/// Interactive writing, punctuation, coding-draft, and optional finger-sketch
+/// pad for any step that asks the child to write, type, describe, summarize,
+/// punctuate, list, or sketch.
+class KidWritingPad extends StatefulWidget {
+  const KidWritingPad({
+    super.key,
+    required this.narration,
+    required this.sourceNarration,
+    required this.onCompleted,
+    this.seedText,
+    this.done = false,
+  });
+
+  final String narration;
+  final String sourceNarration;
+  final String? seedText;
+  final bool done;
+  final VoidCallback onCompleted;
+
+  @override
+  State<KidWritingPad> createState() => _KidWritingPadState();
+}
+
+class _KidWritingPadState extends State<KidWritingPad> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.seedText ?? '');
+  bool _sketchMode = false;
+  final List<Offset> _sketchPoints = [];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _insertSnippet(String snippet) {
+    if (widget.done) return;
+    final text = _controller.text;
+    final sel = _controller.selection;
+    final pos = sel.isValid ? sel.baseOffset.clamp(0, text.length) : text.length;
+    final updated = text.replaceRange(pos, pos, snippet);
+    _controller.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: pos + snippet.length),
+    );
+    setState(() {});
+  }
+
+  List<String> _helperChips() {
+    final low = widget.sourceNarration.toLowerCase();
+    if (low.contains('punctuate') ||
+        low.contains('quotation') ||
+        low.contains('dialogue') ||
+        low.contains('comma') ||
+        low.contains('contraction')) {
+      return const ['"', ',', '.', '!', '?', "'"];
+    }
+    if (low.contains('if-else') ||
+        low.contains('function') ||
+        low.contains('program') ||
+        low.contains('print')) {
+      return const ['print("")', 'if ', 'else:', 'def greet():'];
+    }
+    if (low.contains('three-part') ||
+        low.contains('four-step') ||
+        low.contains('algorithm') ||
+        low.contains('transition')) {
+      return const ['1. ', '2. ', '3. ', 'First, ', 'Next, ', 'Finally, '];
+    }
+    return const [];
+  }
+
+  String _liveStats(String lang, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final words =
+        trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    final low = widget.sourceNarration.toLowerCase();
+    if (low.contains('capital')) {
+      final caps = RegExp(r'[A-Z]').allMatches(trimmed).length;
+      return switch (lang) {
+        'sw' => 'Maneno $words · Herufi kubwa $caps',
+        'fr' => '$words mots · $caps majuscules',
+        _ => '$words words · $caps capitals',
+      };
+    }
+    if (low.contains('quotation') || low.contains('dialogue')) {
+      final quotes = RegExp(r'["“”]').allMatches(trimmed).length;
+      return switch (lang) {
+        'sw' => 'Maneno $words · Alama za mnukuo $quotes',
+        'fr' => '$words mots · $quotes guillemets',
+        _ => '$words words · $quotes quote marks',
+      };
+    }
+    return switch (lang) {
+      'sw' => 'Maneno $words',
+      'fr' => '$words mots',
+      _ => '$words words',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
+    final low = widget.sourceNarration.toLowerCase();
+    final supportsSketch =
+        low.contains('sketch') || low.contains('picture-signs');
+    final chips = _helperChips();
+    final text = _controller.text;
+    final canSubmit =
+        text.trim().length >= 2 || _sketchPoints.length >= 6;
+    final hint = switch (lang) {
+      'sw' => 'Gusa hapa kuandika jibu lako…',
+      'fr' => 'Touche ici pour écrire ta réponse…',
+      _ => 'Tap here to type your answer…',
+    };
+    final submitLabel = switch (lang) {
+      'sw' => 'Nimemaliza kuandika! ✨',
+      'fr' => "J'ai fini d'écrire ! ✨",
+      _ => 'Submit my writing! ✨',
+    };
+    final stats = _liveStats(lang, text);
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Column(
+        key: const ValueKey('kid-writing-pad'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (supportsSketch) ...[
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                ChoiceChip(
+                  label: Text(switch (lang) {
+                    'sw' => '⌨️ Andika',
+                    'fr' => '⌨️ Écrire',
+                    _ => '⌨️ Type',
+                  }),
+                  selected: !_sketchMode,
+                  selectedColor: WatotoColors.sun,
+                  onSelected: widget.done
+                      ? null
+                      : (_) => setState(() => _sketchMode = false),
+                ),
+                ChoiceChip(
+                  label: Text(switch (lang) {
+                    'sw' => '🎨 Chora',
+                    'fr' => '🎨 Dessiner',
+                    _ => '🎨 Sketch',
+                  }),
+                  selected: _sketchMode,
+                  selectedColor: WatotoColors.sun,
+                  onSelected: widget.done
+                      ? null
+                      : (_) => setState(() => _sketchMode = true),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (_sketchMode)
+            GestureDetector(
+              onPanUpdate: widget.done
+                  ? null
+                  : (d) => setState(() => _sketchPoints.add(d.localPosition)),
+              child: Container(
+                key: const ValueKey('kid-writing-sketch-canvas'),
+                width: double.infinity,
+                height: 140,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: widget.done
+                        ? WatotoColors.leaf
+                        : WatotoColors.sky.withValues(alpha: 0.5),
+                    width: 2.5,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    if (_sketchPoints.isEmpty)
+                      Center(
+                        child: Text(
+                          switch (lang) {
+                            'sw' => 'Chora kwa kidole chako hapa…',
+                            'fr' => 'Dessine avec ton doigt ici…',
+                            _ => 'Draw your sketch here with your finger…',
+                          },
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: WatotoColors.sky.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ),
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _TraceStrokePainter(
+                          points: List<Offset>.of(_sketchPoints),
+                          done: widget.done,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: widget.done
+                      ? WatotoColors.leaf
+                      : WatotoColors.sky.withValues(alpha: 0.5),
+                  width: 2.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: WatotoColors.deep.withValues(alpha: 0.06),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: TextField(
+                key: const ValueKey('kid-writing-textfield'),
+                controller: _controller,
+                enabled: !widget.done,
+                minLines: 2,
+                maxLines: 4,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: WatotoColors.deep,
+                ),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  icon: const Icon(
+                    Icons.edit_note_rounded,
+                    color: WatotoColors.mango,
+                    size: 26,
+                  ),
+                  hintText: hint,
+                  hintStyle: TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: WatotoColors.sky.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+            ),
+          if (!_sketchMode && chips.isNotEmpty && !widget.done) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final chip in chips)
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: WatotoColors.sun.withValues(alpha: 0.22),
+                    label: Text(
+                      chip,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w800,
+                        color: WatotoColors.deep,
+                      ),
+                    ),
+                    onPressed: () => _insertSnippet(chip),
+                  ),
+              ],
+            ),
+          ],
+          if (stats.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              stats,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: WatotoColors.sky,
+              ),
+            ),
+          ],
+          if (!widget.done && canSubmit) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              key: const ValueKey('kid-writing-submit-btn'),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                widget.onCompleted();
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: WatotoColors.leaf,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.check_circle_rounded),
+              label: Text(submitLabel),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Interactive Place-Value Builder (ten-rods & unit cubes + keyboard input) for
+/// steps like "Make the number 23. Drag 2 ten-rods and 3 ones."
+class BaseTenBuildStage extends StatefulWidget {
+  const BaseTenBuildStage({
+    super.key,
+    required this.target,
+    required this.onCompleted,
+    this.onWrong,
+    this.done = false,
+  });
+
+  final int target;
+  final bool done;
+  final VoidCallback? onWrong;
+  final VoidCallback onCompleted;
+
+  @override
+  State<BaseTenBuildStage> createState() => _BaseTenBuildStageState();
+}
+
+class _BaseTenBuildStageState extends State<BaseTenBuildStage> {
+  int _tens = 0;
+  int _ones = 0;
+  bool _wrongFlash = false;
+  final TextEditingController _numController = TextEditingController();
+
+  @override
+  void dispose() {
+    _numController.dispose();
+    super.dispose();
+  }
+
+  int get _total => _tens * 10 + _ones;
+
+  void _updateBlocks(int tens, int ones) {
+    if (widget.done) return;
+    setState(() {
+      _tens = tens.clamp(0, 9);
+      _ones = ones.clamp(0, 9);
+      _wrongFlash = false;
+      final t = '${_tens * 10 + _ones}';
+      if (_numController.text != t) {
+        _numController.value = TextEditingValue(
+          text: _total == 0 ? '' : t,
+          selection: TextSelection.collapsed(offset: _total == 0 ? 0 : t.length),
+        );
+      }
+    });
+    if (_total == widget.target) {
+      HapticFeedback.mediumImpact();
+      widget.onCompleted();
+    }
+  }
+
+  void _onTypedNumber(String raw) {
+    if (widget.done) return;
+    final clean = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (clean.isEmpty) {
+      setState(() {
+        _tens = 0;
+        _ones = 0;
+      });
+      return;
+    }
+    final v = int.tryParse(clean);
+    if (v == null || v > 99) return;
+    setState(() {
+      _tens = v ~/ 10;
+      _ones = v % 10;
+      _wrongFlash = false;
+    });
+    if (v == widget.target) {
+      HapticFeedback.mediumImpact();
+      widget.onCompleted();
+    } else if (clean.length >= '${widget.target}'.length &&
+        !'${widget.target}'.startsWith(clean)) {
+      setState(() => _wrongFlash = true);
+      HapticFeedback.heavyImpact();
+      widget.onWrong?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
+    final solved = widget.done || _total == widget.target;
+    final tensVal = solved ? widget.target ~/ 10 : _tens;
+    final onesVal = solved ? widget.target % 10 : _ones;
+    final shownTotal = tensVal * 10 + onesVal;
+
+    return Column(
+      key: const ValueKey('base-ten-build-stage'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: solved
+                  ? WatotoColors.leaf
+                  : _wrongFlash
+                      ? WatotoColors.berry
+                      : WatotoColors.sky.withValues(alpha: 0.4),
+              width: 2.5,
+            ),
+          ),
+          child: Column(
+            children: [
+              Text(
+                switch (lang) {
+                  'sw' => 'Jumla: $shownTotal (makumi $tensVal + mamoja $onesVal)',
+                  'fr' => 'Total : $shownTotal ($tensVal dizaines + $onesVal unités)',
+                  _ => 'Total: $shownTotal ($tensVal tens + $onesVal ones)',
+                },
+                style: const TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: WatotoColors.deep,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (tensVal == 0 && onesVal == 0)
+                Text(
+                  switch (lang) {
+                    'sw' => 'Ongeza fimbo za 10 na mamoja ili kuunda ${widget.target}',
+                    'fr' => 'Ajoute des barres de 10 et des unités pour faire ${widget.target}',
+                    _ => 'Add 10-rods and 1-cubes below to build ${widget.target}',
+                  },
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: WatotoColors.sky.withValues(alpha: 0.8),
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    for (var i = 0; i < tensVal; i++)
+                      Container(
+                        width: 16,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: WatotoColors.sky,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: WatotoColors.deep.withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    for (var i = 0; i < onesVal; i++)
+                      Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: WatotoColors.mango,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: WatotoColors.deep.withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (!solved) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              FilledButton.tonalIcon(
+                key: const ValueKey('base-ten-add-rod'),
+                onPressed: _tens < 9
+                    ? () => _updateBlocks(_tens + 1, _ones)
+                    : null,
+                icon: const Icon(Icons.view_week_rounded, size: 18),
+                label: Text(switch (lang) {
+                  'sw' => '+10 Fimbo',
+                  'fr' => '+10 Barre',
+                  _ => '+10 Rod',
+                }),
+              ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('base-ten-add-cube'),
+                onPressed: _ones < 9
+                    ? () => _updateBlocks(_tens, _ones + 1)
+                    : null,
+                icon: const Icon(Icons.crop_square_rounded, size: 18),
+                label: Text(switch (lang) {
+                  'sw' => '+1 Mmoja',
+                  'fr' => '+1 Unité',
+                  _ => '+1 Cube',
+                }),
+              ),
+              OutlinedButton(
+                key: const ValueKey('base-ten-clear'),
+                onPressed: (_tens > 0 || _ones > 0)
+                    ? () => _updateBlocks(0, 0)
+                    : null,
+                child: Text(switch (lang) {
+                  'sw' => 'Futa',
+                  'fr' => 'Effacer',
+                  _ => 'Clear',
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: 210,
+            child: TextField(
+              key: const ValueKey('base-ten-type-input'),
+              controller: _numController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(2),
+              ],
+              textAlign: TextAlign.center,
+              onChanged: _onTypedNumber,
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                prefixIcon: const Icon(
+                  Icons.keyboard_rounded,
+                  color: WatotoColors.sky,
+                  size: 18,
+                ),
+                hintText: switch (lang) {
+                  'sw' => 'Au gusa hapa kuandika…',
+                  'fr' => 'Ou touche ici pour taper…',
+                  _ => 'Or tap here to type…',
+                },
+                hintStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: WatotoColors.sky,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: WatotoColors.sky.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

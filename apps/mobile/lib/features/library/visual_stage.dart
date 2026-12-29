@@ -16,6 +16,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/watoto_theme.dart';
+import '../../core/widgets/illustrated_art.dart';
 import '../../core/widgets/stages/stage_scenes.dart';
 import 'content_lexicon.dart';
 import 'library_models.dart';
@@ -72,23 +73,40 @@ class _TokenDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glyphChild = Text(glyph, style: const TextStyle(fontSize: 86));
+    final glyphChild = IllustratedGlyph(glyph: glyph, size: 112);
     return Container(
-      width: 150,
-      height: 150,
+      width: 156,
+      height: 156,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: WatotoColors.sun.withValues(alpha: 0.18),
+        gradient: RadialGradient(
+          colors: [
+            Colors.white,
+            WatotoColors.sun.withValues(alpha: 0.24),
+          ],
+          radius: 0.85,
+        ),
+        border: Border.all(
+          color: WatotoColors.sun.withValues(alpha: 0.55),
+          width: 3,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: WatotoColors.deep.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: photoAsset == null
           ? glyphChild
           : Image.asset(
               photoAsset!,
-              width: 150,
-              height: 150,
-              cacheWidth: (150 * MediaQuery.devicePixelRatioOf(context)).round().clamp(150, 512),
+              width: 156,
+              height: 156,
+              cacheWidth: (156 * MediaQuery.devicePixelRatioOf(context)).round().clamp(156, 512),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => glyphChild,
             ),
@@ -176,10 +194,16 @@ final _barMention = RegExp(
 /// Enriches a `counting.array` [SceneData] with concrete animal/object glyphs
 /// or comparison bars when the step/question discusses specific things.
 SceneData _enrichCountingScene(SceneData data, String alt) {
-  final source = alt.isNotEmpty ? alt : (data.text ?? '');
+  final text = data.text ?? '';
+  final source = text.isNotEmpty ? text : alt;
   if (source.isEmpty) return data;
 
-  final barMatches = _barMention.allMatches(source).toList();
+  // Prefer data.text for bar numbers so proceduralized prompts draw the live
+  // numbers; fall back to alt when localized text uses non-English bar syntax.
+  var barMatches = _barMention.allMatches(text).toList();
+  if (barMatches.length < 2 && alt.isNotEmpty) {
+    barMatches = _barMention.allMatches(alt).toList();
+  }
   if (barMatches.length >= 2) {
     final bars = <BarDatum>[];
     for (final m in barMatches) {

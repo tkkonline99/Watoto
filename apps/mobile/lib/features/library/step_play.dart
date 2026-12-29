@@ -70,6 +70,7 @@ class StepPlayPlan {
     this.dragTargetLabel,
     this.celebrateKind,
     this.sortPlan,
+    this.writeSeedText,
   });
 
   final StepMechanic mechanic;
@@ -138,6 +139,10 @@ class StepPlayPlan {
 
   /// Category bins and items when [dragMode] is `'sort'`.
   final SortCategoryPlan? sortPlan;
+
+  /// Optional starter text to pre-offer in `'write'` mode (e.g. an unpunctuated
+  /// sentence the child is asked to punctuate).
+  final String? writeSeedText;
 }
 
 /// Multi-bin category sorting plan ("Sort into character and setting: ...").
@@ -380,8 +385,14 @@ StepPlayPlan _codePlan(String narration, String feedback, int seed) {
       lower.contains('range') ||
       lower.contains('loop') ||
       lower.contains('times')) {
+    final loopMatch = RegExp(
+      r'(?:range\s*\(\s*(\d+)\s*\)|(\d+)\s*times|\bx(\d+)\b)',
+      caseSensitive: false,
+    ).firstMatch(narration);
     final n = int.tryParse(
-          RegExp(r'range\s*\(\s*(\d+)\s*\)').firstMatch(narration)?.group(1) ??
+          loopMatch?.group(1) ??
+              loopMatch?.group(2) ??
+              loopMatch?.group(3) ??
               '',
         ) ??
         3;
@@ -410,7 +421,25 @@ StepPlayPlan _codePlan(String narration, String feedback, int seed) {
     );
   }
 
-  // Default first print() lesson — assemble tokens then run.
+  // Debug / fix a typo (e.g. prnt("Hello") -> print("Hello")).
+  if (lower.contains('typo') ||
+      lower.contains('prnt') ||
+      lower.contains('tap the bug') ||
+      lower.contains('prints nothing')) {
+    final typoMsg =
+        RegExp(r'prnt\s*\(\s*"([^"]*)"\s*\)').firstMatch(narration)?.group(1) ??
+            printed;
+    return StepPlayPlan(
+      mechanic: StepMechanic.codeRun,
+      codeLine: 'prnt("$typoMsg")',
+      outputLine: typoMsg,
+      codeTokens: <String>['print', '(', '"$typoMsg"', ')'],
+      codeChallenge: 'fix',
+      promptHint: 'Fix the typo or type print("$typoMsg"), then RUN!',
+    );
+  }
+
+  // Default first print() lesson — assemble tokens or type code, then run.
   final tokens = <String>['print', '(', '"$printed"', ')'];
   return StepPlayPlan(
     mechanic: StepMechanic.codeRun,
@@ -664,12 +693,16 @@ String? _gesturePrompt(String action, String interaction, String narration) {
   if (ai.contains('swipe') || RegExp(r'\bswipe\b').hasMatch(n)) {
     return 'Swipe across the picture!';
   }
-  if (ai.contains('slide') || RegExp(r'\bslide\b').hasMatch(n)) {
+  if (ai.contains('slide') ||
+      (RegExp(r'\bslide\b').hasMatch(n) &&
+          !RegExp(r'\b(?:on|a|the)\s+slide\b').hasMatch(n))) {
     return 'Slide them together!';
   }
   if (a != 'celebrate' &&
       a != 'watch' &&
-      (a.contains('draw') || RegExp(r'\b(draw|paint)\b').hasMatch(n))) {
+      (a.contains('draw') ||
+          (RegExp(r'\b(draw|paint)\b').hasMatch(n) &&
+              !RegExp(r'\bdraw\s+(?:a\s+)?conclusions?\b').hasMatch(n)))) {
     return 'Drag your finger to draw!';
   }
   if (RegExp(r'\broll\b').hasMatch(n)) return 'Swipe to roll it!';
@@ -846,23 +879,112 @@ String _circuitModeFrom(String narration) =>
         ? 'gap'
         : 'build';
 
+/// Whether a step's narration asks the child to write, type, punctuate,
+/// describe, summarize, retell, list, or sketch a response.
+bool stepInvitesTyping(String narration) {
+  final t = narration.trim();
+  if (t.isEmpty) return false;
+  // Exclude finger-tracing a single letter ("Write the first letter of your own name").
+  if (RegExp(
+    r'\b(?:first\s+letter|herufi\s+ya\s+kwanza|première\s+lettre)\b',
+    caseSensitive: false,
+  ).hasMatch(t)) {
+    return false;
+  }
+  // Imperative composition / reflection prompts in EN, SW, and FR.
+  if (RegExp(
+    r'^(?:write|type|punctuate|describe|summari[sz]e|retell|list\s+(?:three|two|four)|sketch|replace\s+the\s+weak\s+adjective|rewrite\s+this|andika|weka\s+alama|eleza|fupisha|simulia|orodhesha|chora\s+mpango|écris|ecris|tape|ponctue|décris|decris|résume|resume|raconte|dessine\s+un\s+plan)\b',
+    caseSensitive: false,
+  ).hasMatch(t)) {
+    // "Rewrite this with a loop: forward, forward..." is a drag/order or code block step, keep write if no colon list or allow typing!
+    if (RegExp(r'^rewrite\s+this\s+with\s+a\s+loop', caseSensitive: false)
+        .hasMatch(t)) {
+      return false;
+    }
+    return true;
+  }
+  // Mid-sentence directive to write/log a result, note, or equivalent fraction.
+  if (RegExp(
+    r'(?:\band\s+write\s+(?:the\s+|your\s+)?(?:result|answer|sentence|plan|story|note)\b|\b(?:record\s+results|log\s+your\s+data|make\s+a\s+fraction\s+equal\s+to|rekodi\s+matokeo|weka\s+data|tengeneza\s+sehemu\s+sawa|note\s+les\s+r[ée]sultats|enregistre\s+tes\s+donn[ée]es|fais\s+une\s+fraction\s+[ée]gale)\b)',
+    caseSensitive: false,
+  ).hasMatch(t)) {
+    return true;
+  }
+  return false;
+}
+
+/// Extracts a starter sentence to edit/punctuate when a writing prompt supplies
+/// one after a colon (e.g. `"Punctuate this: I am late shouted Omar from the gate."`).
+String? extractWriteSeedText(String narration) {
+  final m = RegExp(
+    r'^(?:punctuate(?:\s+this)?|weka\s+alama[^:]*|ponctue[^:]*):\s*(.+)$',
+    caseSensitive: false,
+  ).firstMatch(narration.trim());
+  if (m == null) return null;
+  var seed = m.group(1)!.trim();
+  if (seed.endsWith('.')) {
+    seed = seed.substring(0, seed.length - 1).trim();
+  }
+  return seed.isEmpty ? null : seed;
+}
+
+/// Extracts the target 2-digit number when a drag step asks the child to build
+/// a place-value number out of ten-rods / ten-sticks and ones / cubes.
+int? extractBaseTenTarget(String narration, [String feedback = '']) {
+  final n = narration.toLowerCase();
+  final mentionsBlocks = RegExp(
+    r'\b(ten-rods?|ten-sticks?|fimbo\s+za\s+makumi|dizaines?)\b',
+  ).hasMatch(n);
+  final makeTwoDigit = RegExp(
+    r'^(?:now\s+)?(?:make|build|unda|tengeneza|forme|fais)\s+(?:the\s+number\s+|nambari\s+|le\s+nombre\s+)?([1-9]\d)\b',
+  ).firstMatch(n);
+  if (!mentionsBlocks && makeTwoDigit == null) return null;
+
+  if (makeTwoDigit != null) {
+    return int.tryParse(makeTwoDigit.group(1)!);
+  }
+  final leadTwoDigit = RegExp(r'\b([1-9]\d)\b').firstMatch(n);
+  if (leadTwoDigit != null) {
+    return int.tryParse(leadTwoDigit.group(1)!);
+  }
+  // Recover from feedback ("1 ten, 7 ones. That is 17!").
+  final fbMatch = RegExp(r'\b([1-9]\d)\b').allMatches(feedback).toList();
+  if (fbMatch.isNotEmpty) {
+    return int.tryParse(fbMatch.last.group(1)!);
+  }
+  return null;
+}
+
 /// Resolves which interactive sub-mechanic a [StepMechanic.drag] step should
-/// render: `'trace'` (finger-tracing canvas), `'place'` (Top / Middle / End
+/// render: `'write'` (interactive text pad), `'baseTen'` (ten-rods & ones
+/// builder), `'trace'` (finger-tracing canvas), `'place'` (Top / Middle / End
 /// positional placement), `'sort'` (multi-bin category sorting), `'order'`
 /// (sequence rail), or `'basket'` (labeled drag-to-target).
 String resolveDragMode({
   required String action,
   required String interaction,
   required String narration,
+  String feedback = '',
 }) {
   final a = action.toLowerCase();
   final i = interaction.toLowerCase();
   final n = narration.toLowerCase();
-  if (a.contains('trace') ||
-      a.contains('draw') ||
-      i.contains('trace') ||
-      RegExp(r'\b(trace|draw|paint|fuata|chora|tracer|dessine)\b')
-          .hasMatch(n)) {
+  if (a != 'trace' && a != 'draw' && stepInvitesTyping(narration)) {
+    return 'write';
+  }
+  if (extractBaseTenTarget(narration, feedback) != null) {
+    return 'baseTen';
+  }
+  final isIdiomOrCodeDraw =
+      RegExp(r'\bdraw\s+(?:a\s+)?conclusions?\b').hasMatch(n) ||
+      RegExp(r'\b(?:to\s+draw|draws?)\s+a\s+(?:square|triangle)\b').hasMatch(n);
+  if (!isIdiomOrCodeDraw &&
+      (a.contains('trace') ||
+          a.contains('draw') ||
+          i.contains('trace') ||
+          RegExp(r'\b(trace|draw|paint|fuata|chora|tracer|dessine)\b')
+              .hasMatch(n) ||
+          RegExp(r'\bfirst\s+letter\s+of\s+your\s+own\s+name\b').hasMatch(n))) {
     return 'trace';
   }
   if (extractPlaceTargetIndex(narration) != null) {
@@ -877,7 +999,7 @@ String resolveDragMode({
       a.contains('sequence') ||
       i.contains('order') ||
       RegExp(
-        r"\b(in order|into order|order the|order these|sequence|line up|arrange|big to small|small to big|small.*medium.*big|sort by height|oldest first|pyramid|backwards|build (a |the )?(sea )?chain|first,\s*next|mpangilio|kwa mpangilio|dans l['’]ordre|en ordre|mets-les en ordre|aligne|rangez le cycle)\b",
+        r'''\b(in order|into order|order the|order these|sequence|line up|arrange|big to small|small to big|small.*medium.*big|sort by height|oldest first|pyramid|backwards|build (a |the )?(sea )?chain|first,\s*next|spell\s+['"“”‘’]|épelle\s+['"“”‘’]|tahajia\s+['"“”‘’]|mpangilio|kwa mpangilio|dans l['’]ordre|en ordre|mets-les en ordre|aligne|rangez le cycle)\b''',
       ).hasMatch(n)) {
     return 'order';
   }
@@ -1193,7 +1315,7 @@ List<String> extractOrderItems(String narration, String feedback) {
     return const ['Big', 'Medium', 'Small'];
   }
 
-  // 3. Spelling letters: "Drag c, a, t in order."
+  // 3. Spelling letters: "Drag c, a, t in order." or "Now spell 'sun'."
   final spell = RegExp(
     r'\bdrag\s+([a-z0-9](?:\s*,\s*[a-z0-9]){1,5})\s+in\s+order\b',
     caseSensitive: false,
@@ -1205,6 +1327,20 @@ List<String> extractOrderItems(String narration, String feedback) {
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
+  }
+  if (RegExp(r'\b(spell|épelle|tahajia)\b', caseSensitive: false).hasMatch(n)) {
+    final makeWord = RegExp(
+      r"""\b(?:make|fais|unda)\s+['"‘’]([A-Za-z]{2,8})['"‘’]""",
+      caseSensitive: false,
+    ).firstMatch(n);
+    final spellWord = makeWord ??
+        RegExp(
+          r"""\b(?:spell|épelle|tahajia)\s+['"‘’]([A-Za-z]{2,8})['"‘’]""",
+          caseSensitive: false,
+        ).firstMatch(n);
+    if (spellWord != null) {
+      return spellWord.group(1)!.toLowerCase().split('');
+    }
   }
 
   // 4. Colon-introduced list (EN/SW/FR): "Put ... in order: egg, tadpole, frog."
@@ -1356,7 +1492,25 @@ StepPlayPlan _buildDragPlan({
     action: action,
     interaction: interaction,
     narration: narration,
+    feedback: feedback,
   );
+  if (mode == 'write') {
+    return StepPlayPlan(
+      mechanic: StepMechanic.drag,
+      dragMode: 'write',
+      writeSeedText: extractWriteSeedText(narration),
+      promptHint: 'Tap below to type your answer!',
+    );
+  }
+  if (mode == 'baseTen') {
+    final target = extractBaseTenTarget(narration, feedback) ?? 23;
+    return StepPlayPlan(
+      mechanic: StepMechanic.drag,
+      dragMode: 'baseTen',
+      answer: target,
+      promptHint: 'Build $target with ten-rods and ones!',
+    );
+  }
   if (mode == 'trace') {
     return StepPlayPlan(
       mechanic: StepMechanic.drag,

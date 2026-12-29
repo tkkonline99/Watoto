@@ -68,6 +68,7 @@ List<LibQuestion> localizedQuizQuestions({
             LibOption(
               label: loc.optionLabel(i, o),
               asset: quiz.questions[i].options[o].asset,
+              sourceLabel: quiz.questions[i].options[o].label,
             ),
         ],
         answer: quiz.questions[i].answer,

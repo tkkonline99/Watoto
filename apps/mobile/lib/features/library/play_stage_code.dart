@@ -42,6 +42,8 @@ class KidCodeStageState extends State<KidCodeStage>
   int _loopN = 3;
   int _score = 12;
   String _output = '';
+  bool _bugFixed = false;
+  final TextEditingController _codeInputController = TextEditingController();
   late final AnimationController _pulse;
 
   @override
@@ -94,6 +96,7 @@ class KidCodeStageState extends State<KidCodeStage>
 
   @override
   void dispose() {
+    _codeInputController.dispose();
     _pulse.dispose();
     super.dispose();
   }
@@ -117,8 +120,57 @@ class KidCodeStageState extends State<KidCodeStage>
     }
   }
 
+  void _onTypedCodeChanged(String raw) {
+    if (_phase >= 2) return;
+    final trimmed = raw.trim();
+    final c = widget.plan.codeChallenge ?? 'print';
+    final printMatch =
+        RegExp(r'^print\s*\(\s*["\x27]([^"\x27]+)["\x27]\s*\)\s*$')
+            .firstMatch(trimmed);
+    if (printMatch != null) {
+      final msg = printMatch.group(1)!;
+      setState(() {
+        _message = msg;
+        if (c == 'fix') _bugFixed = true;
+        _phase = 1;
+      });
+      return;
+    }
+    final expectedCode =
+        (widget.plan.codeLine ?? 'print("${widget.plan.outputLine ?? 'Hello, world!'}")')
+            .replaceAll('prnt(', 'print(')
+            .replaceAll(RegExp(r'\s+'), '');
+    final normalized = trimmed
+        .replaceAll("'", '"')
+        .replaceAll(RegExp(r'\s+'), '');
+    if (normalized.isNotEmpty && normalized == expectedCode) {
+      setState(() {
+        if (c == 'fix') _bugFixed = true;
+        _phase = 1;
+      });
+    }
+  }
+
+  void _fixBugTap() {
+    if (_phase >= 2 || _bugFixed) return;
+    widget.onTapSound();
+    HapticFeedback.lightImpact();
+    final msg = widget.plan.outputLine ?? 'Hello';
+    setState(() {
+      _bugFixed = true;
+      _codeInputController.text = 'print("$msg")';
+      _phase = 1;
+    });
+  }
+
   String get _expectedOutput {
     final c = widget.plan.codeChallenge ?? 'print';
+    if (_codeInputController.text.trim().isNotEmpty) {
+      final m = RegExp(
+        r'^print\s*\(\s*["\x27]([^"\x27]+)["\x27]\s*\)\s*$',
+      ).firstMatch(_codeInputController.text.trim());
+      if (m != null) return m.group(1)!;
+    }
     switch (c) {
       case 'message':
         return _message ?? 'Hi!';
@@ -158,6 +210,7 @@ class KidCodeStageState extends State<KidCodeStage>
       setState(() {
         _built.add(token);
         _pool.remove(token);
+        _codeInputController.text = _built.join('');
         if (_buildComplete) _phase = 1;
       });
     } else {
@@ -392,26 +445,137 @@ class KidCodeStageState extends State<KidCodeStage>
           const SizedBox(height: 10),
         ],
 
-        // Token build tray (print assembly).
-        if (c == 'print' || c == 'fix') ...[
+        // Bug-fix mode (e.g. prnt("Hello") -> tap the bug or type print("Hello")).
+        if (c == 'fix') ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _bugFixed ? WatotoColors.leaf : WatotoColors.berry,
+                width: 2.5,
+              ),
+            ),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                GestureDetector(
+                  key: const ValueKey('code-bug-token'),
+                  onTap: _fixBugTap,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _bugFixed
+                          ? WatotoColors.leaf.withValues(alpha: 0.25)
+                          : WatotoColors.berry.withValues(alpha: 0.32),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _bugFixed ? WatotoColors.leaf : WatotoColors.berry,
+                      ),
+                    ),
+                    child: Text(
+                      _bugFixed ? 'print' : 'prnt 🐛',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        color: _bugFixed
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFFDA4AF),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                Text(
+                  '("${widget.plan.outputLine ?? 'Hello'}")',
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    color: Color(0xFF7DD3FC),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('kid-code-textfield'),
+            controller: _codeInputController,
+            enabled: _phase < 2,
+            onChanged: _onTypedCodeChanged,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: WatotoColors.deep,
+            ),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(Icons.keyboard_rounded, color: WatotoColors.sky),
+              hintText: switch (Localizations.localeOf(context).languageCode) {
+                'sw' => 'Au gusa hapa kuandika msimbo sahihi…',
+                'fr' => 'Ou touche ici pour taper le bon code…',
+                _ => 'Or tap here to type print("${widget.plan.outputLine ?? 'Hello'}")…',
+              },
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: WatotoColors.sky.withValues(alpha: 0.45)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: WatotoColors.sky.withValues(alpha: 0.45), width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Token build tray + live typing editor (print assembly).
+        if (c == 'print') ...[
           Container(
             width: double.infinity,
             constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: const Color(0xFF0F172A),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: WatotoColors.sky, width: 2),
             ),
-            child: Text(
-              _built.isEmpty ? l10n.codeDropBlocks : _built.join(' '),
-              style: TextStyle(
+            child: TextField(
+              key: const ValueKey('kid-code-textfield'),
+              controller: _codeInputController,
+              enabled: _phase < 2,
+              onChanged: _onTypedCodeChanged,
+              style: const TextStyle(
                 fontFamily: 'monospace',
-                color: _built.isEmpty
-                    ? Colors.white38
-                    : const Color(0xFF7DD3FC),
+                color: Color(0xFF7DD3FC),
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
+              ),
+              cursorColor: WatotoColors.sun,
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: _built.isEmpty
+                    ? switch (Localizations.localeOf(context).languageCode) {
+                        'sw' => 'Gusa hapa kuandika au gusa vizuizi chini…',
+                        'fr' => 'Touche ici pour taper ou touche les blocs…',
+                        _ => 'Tap here to type code, or tap blocks below…',
+                      }
+                    : _built.join(' '),
+                hintStyle: const TextStyle(
+                  fontFamily: 'monospace',
+                  color: Colors.white54,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),

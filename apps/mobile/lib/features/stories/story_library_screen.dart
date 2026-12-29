@@ -205,10 +205,7 @@ class _StoryTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  Text(
-                    locked ? '🔒' : '📖',
-                    style: const TextStyle(fontSize: 36),
-                  ),
+                  _StoryCoverThumb(story: story, locked: locked),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -217,15 +214,18 @@ class _StoryTile extends StatelessWidget {
                         Text(
                           title,
                           style: const TextStyle(
-                            fontSize: 18,
+                            fontFamily: 'Baloo2',
+                            fontSize: 19,
+                            height: 1.2,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 3),
                         Text(
                           subject,
                           style: TextStyle(
                             fontSize: 14,
+                            fontWeight: FontWeight.w700,
                             color: WatotoColors.deep.withValues(alpha: 0.65),
                           ),
                         ),
@@ -237,13 +237,61 @@ class _StoryTile extends StatelessWidget {
                       : const Icon(
                           Icons.play_circle_fill,
                           color: WatotoColors.mango,
-                          size: 30,
+                          size: 32,
                         ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StoryCoverThumb extends StatelessWidget {
+  const _StoryCoverThumb({required this.story, required this.locked});
+
+  final LibraryItem story;
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverRef = !locked && story.pages.isNotEmpty
+        ? story.pages.first.illustration
+        : null;
+    final fallback = Container(
+      width: 56,
+      height: 56,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: WatotoColors.sun.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        locked ? '🔒' : '📖',
+        style: const TextStyle(fontSize: 30),
+      ),
+    );
+    if (coverRef == null || coverRef.isEmpty) return fallback;
+    return Container(
+      width: 56,
+      height: 56,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: WatotoColors.sun.withValues(alpha: 0.55),
+          width: 2,
+        ),
+      ),
+      child: Image.asset(
+        'assets/images/$coverRef',
+        width: 56,
+        height: 56,
+        cacheWidth: 140,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

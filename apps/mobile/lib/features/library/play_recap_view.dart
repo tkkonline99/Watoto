@@ -132,58 +132,99 @@ class LessonRecapViewState extends ConsumerState<LessonRecapView> {
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.recapTitle,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Baloo2',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: WatotoColors.deep,
-                    ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: WatotoColors.sun.withValues(alpha: 0.45),
+                    width: 2.5,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.recapProgress(_index + 1, total),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: WatotoColors.deep.withValues(alpha: 0.6),
+                  boxShadow: [
+                    BoxShadow(
+                      color: WatotoColors.deep.withValues(alpha: 0.08),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  ProgressDots(count: total, active: _index),
-                  const SizedBox(height: 20),
-                  Text(
-                    _promptFor(_index),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: WatotoColors.deep,
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: WatotoColors.sun.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const ExcludeSemantics(
+                            child: Text('🌟 ', style: TextStyle(fontSize: 16)),
+                          ),
+                          Text(
+                            l10n.recapProgress(_index + 1, total),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: WatotoColors.deep,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  ChoiceStage(
-                    key: ValueKey('recap-$_index'),
-                    plan: ChoicePlan(
-                      [for (final o in _optionsFor(_index)) ChoiceOption(o, o)],
-                      q.answerIndex,
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.recapTitle,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        color: WatotoColors.deep,
+                      ),
                     ),
-                    onCompleted: _onCorrect,
-                    onWrong: widget.onWrong,
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _answered ? _goNext : null,
-                    child: Text(
-                      _index >= total - 1 ? l10n.done : l10n.next,
+                    const SizedBox(height: 6),
+                    ProgressDots(count: total, active: _index),
+                    const SizedBox(height: 18),
+                    Text(
+                      _promptFor(_index),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontSize: 21,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                        color: WatotoColors.deep,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    ChoiceStage(
+                      key: ValueKey('recap-$_index'),
+                      plan: ChoicePlan(
+                        [for (final o in _optionsFor(_index)) ChoiceOption(o, o)],
+                        q.answerIndex,
+                      ),
+                      onCompleted: _onCorrect,
+                      onWrong: widget.onWrong,
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _answered ? _goNext : null,
+                        child: Text(
+                          _index >= total - 1 ? l10n.done : l10n.next,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

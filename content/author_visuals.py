@@ -64,7 +64,7 @@ IMAGE_ROOT = ROOT / "apps/mobile/assets/images"
 SCENES = {
     "counting.array", "counting.tens-and-units", "arithmetic.number-sentence",
     "fraction.bars", "shape.loose-objects", "glyph.trace", "audio.waveform",
-    "colour.field", "sentence.card",
+    "colour.field", "sentence.card", "clock.face",
 }
 
 # Scenes that decorate rather than encode. Every other scene draws the maths or
@@ -230,10 +230,14 @@ _CONFIRM = {
         r"\bsentence|\bcapital|\bfull stop\b|\bperiod\b|\bpunctuat|\bverbs?\b|"
         r"\bnouns?\b|\badjectives?\b|\bpast\b|\bpresent\b|\bfuture\b|"
         r"\bcomma\b|\bword order\b|\bquestion mark\b"),
+    "clock.face": re.compile(
+        r"\bclock\b|\bo['’]?clock\b|\blittle hand\b|\bbig hand\b|"
+        r"\bhour\b|\bminutes?\b|\b\d{1,2}:[0-5]\d\b"),
 }
 
 # skill -> the scene it proposes, most specific skill first.
 _PROPOSE: list[tuple[frozenset[str], str]] = [
+    (frozenset({"math.time"}), "clock.face"),
     (frozenset({"math.fractions", "math.decimals"}), "fraction.bars"),
     # Below fractions on purpose: a fractions item that also claims arithmetic
     # is about the fraction, and fraction.bars should answer for it first.

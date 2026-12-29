@@ -270,17 +270,36 @@ class _Stage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stage = SizedBox(
-      height: height,
-      width: double.infinity,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: ColoredBox(
+    final isCollapsed =
+        height == null && child is SizedBox && (child as SizedBox).height == 0.0;
+    final Widget stage;
+    if (isCollapsed) {
+      stage = SizedBox(width: double.infinity, child: child);
+    } else {
+      stage = Container(
+        height: height,
+        width: double.infinity,
+        decoration: BoxDecoration(
           color: Colors.white,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: WatotoColors.sky.withValues(alpha: 0.22),
+            width: 2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: WatotoColors.deep.withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
           child: Center(child: child),
         ),
-      ),
-    );
+      );
+    }
     if (label == null || label!.isEmpty) return stage;
     // The stage is not tappable, so the short form is safe here — see the
     // note in subject_island.dart about never using it on a tap target.
@@ -307,26 +326,41 @@ class _Progress extends StatelessWidget {
         Expanded(
           child: Center(
             child: p.asCount
-                ? Text(
-                    '${p.index + 1} of ${p.total}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: WatotoColors.deep,
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: WatotoColors.sky.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${p.index + 1} of ${p.total}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: WatotoColors.deep,
+                      ),
                     ),
                   )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                : Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       for (var i = 0; i < p.total; i++)
-                        Container(
-                          width: 9,
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: i == p.index ? 20 : 9,
                           height: 9,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          margin: const EdgeInsets.symmetric(horizontal: 3.5),
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i <= p.index
-                                ? WatotoColors.sun
-                                : WatotoColors.sun.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(99),
+                            color: i < p.index
+                                ? WatotoColors.leaf
+                                : i == p.index
+                                    ? WatotoColors.mango
+                                    : WatotoColors.sun.withValues(alpha: 0.28),
                           ),
                         ),
                     ],

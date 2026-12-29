@@ -7,7 +7,8 @@ import 'library_models.dart';
 /// memorizing static answers.
 ///
 /// Supports English (`en`), French (`fr`), and Swahili (`sw`) arithmetic,
-/// bar-comparison, and integer-option counting prompts.
+/// bar-comparison, and integer-option counting prompts while keeping the
+/// declared [Visual] strictly synchronized with the prompt text.
 LibQuestion proceduralizeQuestion(
   LibQuestion q, {
   required int seed,
@@ -44,26 +45,38 @@ LibQuestion proceduralizeQuestion(
         lang: lang,
         minVal: 1,
         maxVal: 15,
+        visual: q.visual?.withAlt(newPrompt),
       );
     }
   }
 
-  // 2. Simple arithmetic: "a + b", "a - b", "a × b" / "a x b" / "a * b"
-  final mathRe = RegExp(r'\b(\d{1,2})\s*([+\-×x*])\s*(\d{1,2})\b');
+  // 2. Simple standalone arithmetic: "What is 6 + 3?", "What is 5 - 2?", "What is 7 × 6?"
+  // Guard: never rewrite prompts that carry additional numbers elsewhere in the
+  // sentence (e.g. "You know 6 × 4 = 24. What is 24 divided by 4?" or
+  // "What is 41 × 3, worked out by splitting 41 into 40 and 1?").
+  final allNumbers = RegExp(r'\d+').allMatches(prompt).toList();
+  final mathRe = RegExp(r'\b(\d{1,2})\s*([+\-−×x*])\s*(\d{1,2})\b');
   final mathMatch = mathRe.firstMatch(prompt);
-  if (mathMatch != null) {
+  if (mathMatch != null && allNumbers.length == 2) {
     final oldA = int.tryParse(mathMatch.group(1)!);
     final op = mathMatch.group(2)!;
     final oldB = int.tryParse(mathMatch.group(3)!);
+    final isDoublePrompt = oldA != null &&
+        oldA == oldB &&
+        RegExp(r'\b(double|maradufu)\b', caseSensitive: false).hasMatch(prompt);
     if (oldA != null && oldB != null) {
       final (a, b, ans) = switch (op) {
+        '+' when isDoublePrompt => () {
+            final d = 2 + rng.nextInt(8);
+            return (d, d, d + d);
+          }(),
         '+' => () {
             final maxOp = math.max(9, math.max(oldA, oldB));
             final na = 1 + rng.nextInt(maxOp);
             final nb = 1 + rng.nextInt(maxOp);
             return (na, nb, na + nb);
           }(),
-        '-' => () {
+        '-' || '−' => () {
             final maxOp = math.max(9, oldA);
             final na = 3 + rng.nextInt(math.max(2, maxOp - 2));
             final nb = 1 + rng.nextInt(na - 1);
@@ -87,18 +100,32 @@ LibQuestion proceduralizeQuestion(
         rng: rng,
         lang: lang,
         minVal: 1,
-        maxVal: op == '×' || op == 'x' || op == '*' ? 81 : 30,
+        maxVal: (op == '×' || op == 'x' || op == '*') ? 81 : 30,
+        visual: q.visual?.withAlt(newPrompt),
       );
     }
   }
 
-  // 3. Counting questions whose options are pure integers (en/fr/sw).
-  final isCounting =
+  // 3. Pure visual counting questions ("How many balls?", "Count the ducks. How many?")
+  // Guard: ONLY randomize when the stage is a dynamic `counting.array` scene
+  // that reads its count from the answer, the prompt itself states NO numbers
+  // or world-fact nouns (planets, sides, repeats, words, empty squares), and
+  // all options are bare integers.
+  final visual = q.visual;
+  final isDynamicCountingScene =
+      visual == null || (visual is SceneVisual && visual.ref == 'counting.array');
+  final hasFixedFactWords = RegExp(
+    r'\b(planets?|sides?|corners?|legs?|wheels?|days?|months?|words?|syllables?|letters?|repeats?|times|empty|left|tens|ones|hundreds|planètes|côtés|mots|sayari|pande|maneno)\b',
+    caseSensitive: false,
+  ).hasMatch(prompt);
+  final isCounting = isDynamicCountingScene &&
+      allNumbers.isEmpty &&
+      !hasFixedFactWords &&
       RegExp(
-            r'\b(how many|combien|ngapi|wangapi|vingapi|mangapi)\b',
-            caseSensitive: false,
-          ).hasMatch(prompt) &&
-          q.options.every((o) => int.tryParse(o.label.trim()) != null);
+        r'\b(how many|combien|ngapi|wangapi|vingapi|mangapi)\b',
+        caseSensitive: false,
+      ).hasMatch(prompt) &&
+      q.options.every((o) => int.tryParse(o.label.trim()) != null);
   if (isCounting) {
     final oldAns = int.tryParse(q.options[q.answer].label.trim());
     if (oldAns != null && oldAns >= 1 && oldAns <= 12) {
@@ -114,6 +141,7 @@ LibQuestion proceduralizeQuestion(
         lang: lang,
         minVal: 1,
         maxVal: 12,
+        visual: q.visual,
       );
     }
   }
@@ -129,6 +157,7 @@ LibQuestion _withNumericOptions(
   required String lang,
   required int minVal,
   required int maxVal,
+  Visual? visual,
 }) {
   // Only replace options when every existing option is a bare integer.
   if (!q.options.every((o) => int.tryParse(o.label.trim()) != null)) {
@@ -165,6 +194,6 @@ LibQuestion _withNumericOptions(
     answer: newAnswer,
     correctFeedback: feedback,
     retryFeedback: q.retryFeedback,
-    visual: q.visual,
+    visual: visual ?? q.visual,
   );
 }

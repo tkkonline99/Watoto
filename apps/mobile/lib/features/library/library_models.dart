@@ -284,11 +284,18 @@ class LessonStep {
 }
 
 class LibOption {
-  const LibOption({required this.label, this.asset});
+  const LibOption({required this.label, this.asset, this.sourceLabel});
   final String label;
   final String? asset;
-  factory LibOption.fromJson(Map<String, dynamic> j) =>
-      LibOption(label: j['label'] as String? ?? '', asset: j['asset'] as String?);
+
+  /// Canonical English label preserved across localization & option shuffling
+  /// so option illustrations/modifiers work identically in EN, FR, and SW.
+  final String? sourceLabel;
+
+  factory LibOption.fromJson(Map<String, dynamic> j) => LibOption(
+        label: j['label'] as String? ?? '',
+        asset: j['asset'] as String?,
+      );
 }
 
 class LibQuestion {

@@ -65,6 +65,7 @@ const Set<String> registeredScenes = {
   'audio.waveform',
   'colour.field',
   'sentence.card',
+  'clock.face',
 };
 
 /// The widget for [ref], or null when nothing is registered under that id —
@@ -75,11 +76,7 @@ const Set<String> registeredScenes = {
 /// `?? _TokenDisc(...)` in VisualStage, so the stage is still never empty.
 Widget? buildScene(String ref, {SceneData data = const SceneData()}) =>
     switch (ref) {
-      'counting.array' => data.bars != null && data.bars!.isNotEmpty
-          ? _ComparisonBarChart(bars: data.bars!)
-          : (data.itemGlyph != null
-              ? _IllustratedArray(data: data, glyph: data.itemGlyph!)
-              : _Scene(painter: _CountingArrayPainter(data))),
+      'counting.array' => _buildCountingScene(data),
       'counting.tens-and-units' => _Scene(painter: _TensAndUnitsPainter(data)),
       'arithmetic.number-sentence' => _numberSentence(data),
       'fraction.bars' => _Scene(painter: _FractionBarsPainter(data)),
@@ -88,8 +85,226 @@ Widget? buildScene(String ref, {SceneData data = const SceneData()}) =>
       'audio.waveform' => _Scene(painter: _WaveformPainter(data)),
       'colour.field' => _Scene(painter: _ColourFieldPainter(data)),
       'sentence.card' => _SentenceCard(data: data),
+      'clock.face' => _Scene(painter: _ClockFaceScenePainter(data)),
       _ => null,
     };
+
+Widget _buildCountingScene(SceneData data) {
+  if (data.bars != null && data.bars!.isNotEmpty) {
+    return _ComparisonBarChart(bars: data.bars!);
+  }
+  final text = data.text ?? '';
+  final lower = text.toLowerCase();
+
+  // 1. Ten-frame ("How many counters are on the ten-frame?", "The frame holds 7. How many empty squares are left?")
+  if (lower.contains('ten-frame') ||
+      lower.contains('cadre de dix') ||
+      RegExp(r'\bframe\s+holds\s+\d+\b').hasMatch(lower)) {
+    final heldMatch = RegExp(r'\bholds\s+(\d{1,2})\b').firstMatch(lower);
+    final filled = heldMatch != null
+        ? int.parse(heldMatch.group(1)!).clamp(0, 10)
+        : (data.count ?? 7).clamp(0, 10);
+    return _TenFrameScene(filled: filled);
+  }
+
+  // 2. Two-number quantity comparison ("Which is more: 6 or 9?")
+  final cmpMatch = RegExp(
+    r'\b(?:more|fewer|bigger|smaller|greater|plus|moins|zaidi|chache)\s*:\s*(\d{1,2})\s+(?:or|ou|au)\s+(\d{1,2})\b',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (cmpMatch != null) {
+    final a = int.parse(cmpMatch.group(1)!);
+    final b = int.parse(cmpMatch.group(2)!);
+    if (a <= 15 && b <= 15) {
+      return _TwoGroupCompareScene(left: a, right: b, glyph: data.itemGlyph);
+    }
+  }
+
+  // 3. Unequal / ragged rows ("Rows of 4, 4 and 3", "3 rows of 4 but put 5 in the last row")
+  if (lower.contains('not an array') || lower.contains('in the last row')) {
+    final putLast = RegExp(
+      r'(\d)\s+rows?\s+of\s+(\d)\b.*?\bput\s+(\d)\s+in\s+the\s+last\s+row',
+    ).firstMatch(lower);
+    if (putLast != null) {
+      final r = int.parse(putLast.group(1)!).clamp(2, 5);
+      final c = int.parse(putLast.group(2)!).clamp(1, 8);
+      final last = int.parse(putLast.group(3)!).clamp(1, 8);
+      return _RaggedRowsScene(
+        rowCounts: [...List<int>.filled(r - 1, c), last],
+      );
+    }
+    return const _RaggedRowsScene(rowCounts: [4, 4, 3]);
+  }
+
+  // 4. Skip-counting track ("5, 10, 15, ...", "10, 20, 30, 40, ___?", "Count by 5s")
+  final skipSeq = RegExp(
+    r'\b(\d{1,2})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})(?:\s*,\s*(\d{1,2}))?',
+  ).firstMatch(text);
+  if (skipSeq != null &&
+      (lower.contains('skip') ||
+          lower.contains('count by') ||
+          lower.contains('counted') ||
+          int.parse(skipSeq.group(2)!) - int.parse(skipSeq.group(1)!) >= 2)) {
+    final nums = <String>[
+      skipSeq.group(1)!,
+      skipSeq.group(2)!,
+      skipSeq.group(3)!,
+      if (skipSeq.group(4) != null) skipSeq.group(4)!,
+      if (text.contains('?') || text.contains('___')) '?',
+    ];
+    return _SkipCountTrackScene(labels: nums);
+  }
+  final countByMatch =
+      RegExp(r'\bcount(?:ing)?\s+by\s+(\d{1,2})s?\b').firstMatch(lower);
+  if (countByMatch != null && data.rows == null && data.count == null) {
+    final stepVal = int.parse(countByMatch.group(1)!);
+    if (stepVal >= 2 && stepVal <= 10) {
+      return _SkipCountTrackScene(
+        labels: [for (var i = 1; i <= 4; i++) '${stepVal * i}', '?'],
+      );
+    }
+  }
+
+  // 5. Explicit rows/cols in text ("3 rows of 4", "4 rows of 6", "5 columns of 4")
+  if (data.rows == null || data.cols == null) {
+    final rcMatch = RegExp(
+      r'\b(\d)\s*(?:rows?|columns?|rangées?|safu)\s*(?:of|×|x|de|za)\s*(\d)\b',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (rcMatch != null) {
+      final r = int.parse(rcMatch.group(1)!);
+      final c = int.parse(rcMatch.group(2)!);
+      if (r >= 1 && c >= 1 && r * c <= 36) {
+        final enriched = SceneData(
+          rows: r,
+          cols: c,
+          count: r * c,
+          text: data.text,
+          itemGlyph: data.itemGlyph,
+        );
+        return data.itemGlyph != null
+            ? _IllustratedArray(data: enriched, glyph: data.itemGlyph!)
+            : _Scene(painter: _CountingArrayPainter(enriched));
+      }
+    }
+  }
+
+  // 6. Multiplication / division / 2-digit sums when no small count was given
+  if (data.rows == null && data.cols == null && data.count == null) {
+    final mulMatch =
+        RegExp(r'\b(\d{1,2})\s*[×x*]\s*(\d{1,2})\b').firstMatch(text);
+    if (mulMatch != null) {
+      final a = int.parse(mulMatch.group(1)!);
+      final b = int.parse(mulMatch.group(2)!);
+      if (a >= 1 && b >= 1 && a <= 7 && b <= 8) {
+        final enriched = SceneData(
+          rows: a,
+          cols: b,
+          count: a * b,
+          text: data.text,
+          itemGlyph: data.itemGlyph,
+        );
+        return _Scene(painter: _CountingArrayPainter(enriched));
+      }
+      return _BigMathBoardScene(left: a, op: '×', right: b);
+    }
+
+    final divMatch = RegExp(
+      r'\b(\d{1,3})\s*(?:÷|/|divided\s+by|divisé\s+par|gawanya\s+kwa)\s*(\d{1,2})\b',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (divMatch != null) {
+      final a = int.parse(divMatch.group(1)!);
+      final b = int.parse(divMatch.group(2)!);
+      return _BigMathBoardScene(left: a, op: '÷', right: b);
+    }
+
+    // Sharing word problem ("Eight children share 32 mangoes equally")
+    final shareMatch = RegExp(
+      r'\b(two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b[^.!?]{0,24}\bshare\s+(\d{1,3})\b',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (shareMatch != null) {
+      final divisor = _wordOrInt(shareMatch.group(1)!) ?? 4;
+      final dividend = int.parse(shareMatch.group(2)!);
+      return _BigMathBoardScene(
+        left: dividend,
+        op: '÷',
+        right: divisor,
+        glyph: data.itemGlyph,
+      );
+    }
+
+    // 2-digit addition/subtraction ("What is 46 + 28?", "What is 52 - 17?")
+    final sumWidget = _numberSentence(data);
+    if (sumWidget != null) return sumWidget;
+
+    // Infer explicit small count from text ("Tap the number 2", "Count 3 apples", "four times")
+    final inferred = _inferSmallCountFromText(text);
+    if (inferred != null) {
+      final enriched = SceneData(
+        count: inferred,
+        text: data.text,
+        itemGlyph: data.itemGlyph,
+      );
+      return data.itemGlyph != null
+          ? _IllustratedArray(data: enriched, glyph: data.itemGlyph!)
+          : _Scene(painter: _CountingArrayPainter(enriched));
+    }
+  }
+
+  return data.itemGlyph != null
+      ? _IllustratedArray(data: data, glyph: data.itemGlyph!)
+      : _Scene(painter: _CountingArrayPainter(data));
+}
+
+int? _wordOrInt(String raw) {
+  final parsed = int.tryParse(raw.trim());
+  if (parsed != null) return parsed;
+  return switch (raw.trim().toLowerCase()) {
+    'one' => 1,
+    'two' => 2,
+    'three' => 3,
+    'four' => 4,
+    'five' => 5,
+    'six' => 6,
+    'seven' => 7,
+    'eight' => 8,
+    'nine' => 9,
+    'ten' => 10,
+    _ => null,
+  };
+}
+
+int? _inferSmallCountFromText(String text) {
+  final lower = text.toLowerCase();
+  final numTarget = RegExp(
+    r'\b(?:tap\s+the\s+number|number|count|here\s+are)\s+([1-9]|1[0-2])\b',
+  ).firstMatch(lower);
+  if (numTarget != null) {
+    return int.parse(numTarget.group(1)!);
+  }
+  if (RegExp(r'\b1\s*,\s*(?:then\s+)?2\s*,\s*(?:then\s+)?3\b').hasMatch(lower) ||
+      lower.contains('one, two, three') ||
+      lower.contains('three, two, one')) {
+    return 3;
+  }
+  for (final entry in const [
+    ('ten', 10),
+    ('nine', 9),
+    ('eight', 8),
+    ('seven', 7),
+    ('six', 6),
+    ('five', 5),
+    ('four', 4),
+    ('three', 3),
+    ('two', 2),
+    ('clap, clap', 2),
+  ]) {
+    if (RegExp('\\b${entry.$1}\\b').hasMatch(lower)) return entry.$2;
+  }
+  return null;
+}
 
 class _Scene extends StatelessWidget {
   const _Scene({required this.painter});
@@ -622,13 +837,133 @@ class _LooseObjectsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final t = (data.text ?? '').toLowerCase();
+    final edge = Paint()
+      ..color = WatotoColors.deep.withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+
+    // 1. 2D flat vs 3D solid contrast ("A circle is flat (2D). A ball is solid (3D).")
+    if (t.contains('2d') || t.contains('3d') || t.contains('solid')) {
+      final r = math.min(size.width, size.height) * 0.17;
+      final cy = size.height * 0.5;
+      final leftC = Offset(size.width * 0.3, cy);
+      final rightC = Offset(size.width * 0.7, cy);
+
+      if (t.contains('square') || t.contains('box')) {
+        final sq = Rect.fromCenter(center: leftC, width: r * 1.8, height: r * 1.8);
+        canvas.drawRect(sq, Paint()..color = WatotoColors.sky);
+        canvas.drawRect(sq, edge);
+        // 3D Isometric Cube on right
+        final s = r * 1.5;
+        final front = Rect.fromCenter(
+          center: rightC + Offset(-s * 0.15, s * 0.12),
+          width: s,
+          height: s,
+        );
+        final off = Offset(s * 0.36, -s * 0.32);
+        final topFace = Path()
+          ..moveTo(front.left, front.top)
+          ..lineTo(front.left + off.dx, front.top + off.dy)
+          ..lineTo(front.right + off.dx, front.top + off.dy)
+          ..lineTo(front.right, front.top)
+          ..close();
+        final sideFace = Path()
+          ..moveTo(front.right, front.top)
+          ..lineTo(front.right + off.dx, front.top + off.dy)
+          ..lineTo(front.right + off.dx, front.bottom + off.dy)
+          ..lineTo(front.right, front.bottom)
+          ..close();
+        canvas.drawPath(topFace, Paint()..color = WatotoColors.sun);
+        canvas.drawPath(topFace, edge);
+        canvas.drawPath(sideFace, Paint()..color = WatotoColors.mango);
+        canvas.drawPath(sideFace, edge);
+        canvas.drawRect(front, Paint()..color = WatotoColors.berry);
+        canvas.drawRect(front, edge);
+      } else {
+        // Flat 2D circle vs shaded 3D sphere
+        canvas.drawCircle(leftC, r, Paint()..color = WatotoColors.sky.withValues(alpha: 0.3));
+        canvas.drawCircle(leftC, r, edge);
+        // 3D shaded ball with shadow & specular highlight
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: rightC + Offset(0, r * 1.05),
+            width: r * 1.7,
+            height: r * 0.38,
+          ),
+          Paint()..color = WatotoColors.deep.withValues(alpha: 0.14),
+        );
+        canvas.drawCircle(rightC, r, Paint()..color = WatotoColors.mango);
+        canvas.drawCircle(
+          rightC + Offset(-r * 0.3, -r * 0.3),
+          r * 0.35,
+          Paint()..color = Colors.white.withValues(alpha: 0.55),
+        );
+        canvas.drawCircle(rightC, r, edge);
+      }
+      return;
+    }
+
+    // 2. Odd-one-out ("Two are the same. Tap the one that is different." / "does not belong")
+    if (t.contains('two are the same') || t.contains('does not belong')) {
+      final r = math.min(size.width, size.height) * 0.13;
+      final cy = size.height / 2;
+      final xs = [size.width * 0.24, size.width * 0.5, size.width * 0.76];
+      for (var i = 0; i < 2; i++) {
+        canvas.drawCircle(
+          Offset(xs[i], cy),
+          r,
+          Paint()..color = WatotoColors.berry,
+        );
+        canvas.drawCircle(Offset(xs[i], cy), r, edge);
+      }
+      final tri = Path()
+        ..moveTo(xs[2], cy - r)
+        ..lineTo(xs[2] + r, cy + r * 0.85)
+        ..lineTo(xs[2] - r, cy + r * 0.85)
+        ..close();
+      canvas.drawPath(tri, Paint()..color = WatotoColors.sun);
+      canvas.drawPath(tri, edge);
+      return;
+    }
+
+    // 3. Four shapes when rectangle is named ("triangle and the rectangle", "Four shapes")
+    if (t.contains('rectangle') || t.contains('four shapes')) {
+      final r = math.min(size.width, size.height) * 0.105;
+      final cy = size.height / 2;
+      final xs = [
+        size.width * 0.15,
+        size.width * 0.37,
+        size.width * 0.59,
+        size.width * 0.83,
+      ];
+      canvas.drawCircle(Offset(xs[0], cy), r, Paint()..color = WatotoColors.berry);
+      canvas.drawCircle(Offset(xs[0], cy), r, edge);
+
+      final sq = Rect.fromCenter(
+          center: Offset(xs[1], cy), width: r * 1.85, height: r * 1.85);
+      canvas.drawRect(sq, Paint()..color = WatotoColors.sky);
+      canvas.drawRect(sq, edge);
+
+      final tri = Path()
+        ..moveTo(xs[2], cy - r)
+        ..lineTo(xs[2] + r, cy + r * 0.88)
+        ..lineTo(xs[2] - r, cy + r * 0.88)
+        ..close();
+      canvas.drawPath(tri, Paint()..color = WatotoColors.sun);
+      canvas.drawPath(tri, edge);
+
+      final rect = Rect.fromCenter(
+          center: Offset(xs[3], cy), width: r * 2.5, height: r * 1.45);
+      canvas.drawRect(rect, Paint()..color = WatotoColors.leaf);
+      canvas.drawRect(rect, edge);
+      return;
+    }
+
+    // Default: Circle, Square, Triangle
     final r = math.min(size.width, size.height) * 0.13;
     final cy = size.height / 2;
     final xs = [size.width * 0.24, size.width * 0.5, size.width * 0.76];
-    final edge = Paint()
-      ..color = WatotoColors.deep.withValues(alpha: 0.6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
 
     // Circle
     canvas.drawCircle(Offset(xs[0], cy), r, Paint()..color = WatotoColors.berry);
@@ -649,7 +984,8 @@ class _LooseObjectsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _LooseObjectsPainter old) => false;
+  bool shouldRepaint(covariant _LooseObjectsPainter old) =>
+      old.data.text != data.text;
 }
 
 // ------------------------------------------------------------------ trace
@@ -782,39 +1118,79 @@ class _ColourFieldPainter extends CustomPainter {
 
   final SceneData data;
 
-  /// The colour named in the text, if it names one. Falls back to the sun
-  /// token — a field has to be *some* colour, and guessing a wrong one is
-  /// worse than a neutral one.
-  Color get _colour {
+  List<Color> get _namedColours {
     final t = (data.text ?? '').toLowerCase();
-    if (t.contains('purple')) return const Color(0xFF9B6ADE);
-    if (t.contains('pink')) return const Color(0xFFFF8FAB);
-    if (t.contains('brown')) return const Color(0xFFA66E48);
-    if (t.contains('black')) return WatotoColors.deep;
-    if (t.contains('white')) return Colors.white;
-    if (t.contains('red')) return WatotoColors.berry;
-    if (t.contains('blue')) return WatotoColors.sky;
-    if (t.contains('green')) return WatotoColors.leaf;
-    if (t.contains('orange')) return WatotoColors.mango;
-    if (t.contains('yellow')) return WatotoColors.sun;
-    return WatotoColors.sun;
+    final pairs = <(String, Color)>[
+      ('purple', const Color(0xFF9B6ADE)),
+      ('pink', const Color(0xFFFF8FAB)),
+      ('brown', const Color(0xFFA66E48)),
+      ('black', WatotoColors.deep),
+      ('white', Colors.white),
+      ('red', WatotoColors.berry),
+      ('blue', WatotoColors.sky),
+      ('green', WatotoColors.leaf),
+      ('orange', WatotoColors.mango),
+      ('yellow', WatotoColors.sun),
+    ];
+    final hits = <(int, Color)>[];
+    for (final (word, col) in pairs) {
+      final m = RegExp('\\b$word\\b').firstMatch(t);
+      if (m != null) hits.add((m.start, col));
+    }
+    hits.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final h in hits) h.$2];
   }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final cols = _namedColours;
+    final stroke = Paint()
+      ..color = WatotoColors.deep.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+
+    if (cols.isEmpty) {
+      // Multi-swatch palette quad when no single colour is named ("colour of your cup").
+      const quad = [
+        WatotoColors.berry,
+        WatotoColors.sky,
+        WatotoColors.sun,
+        WatotoColors.leaf,
+      ];
+      final r = math.min(size.width, size.height) * 0.16;
+      final c = size.center(Offset.zero);
+      final offsets = [
+        Offset(-r * 1.15, -r * 1.15),
+        Offset(r * 1.15, -r * 1.15),
+        Offset(-r * 1.15, r * 1.15),
+        Offset(r * 1.15, r * 1.15),
+      ];
+      for (var i = 0; i < 4; i++) {
+        canvas.drawCircle(c + offsets[i], r, Paint()..color = quad[i]);
+        canvas.drawCircle(c + offsets[i], r, stroke);
+      }
+      return;
+    }
+
+    if (cols.length >= 2) {
+      final r = math.min(size.width, size.height) * 0.24;
+      final c = size.center(Offset.zero);
+      final left = c + Offset(-r * 0.68, 0);
+      final right = c + Offset(r * 0.68, 0);
+      canvas.drawCircle(left, r, Paint()..color = cols[0].withValues(alpha: 0.88));
+      canvas.drawCircle(right, r, Paint()..color = cols[1].withValues(alpha: 0.88));
+      canvas.drawCircle(left, r, stroke);
+      canvas.drawCircle(right, r, stroke);
+      return;
+    }
+
     final side = math.min(size.width, size.height) * 0.72;
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: size.center(Offset.zero), width: side, height: side),
       const Radius.circular(28),
     );
-    canvas.drawRRect(rect, Paint()..color = _colour);
-    canvas.drawRRect(
-      rect,
-      Paint()
-        ..color = WatotoColors.deep.withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
+    canvas.drawRRect(rect, Paint()..color = cols.first);
+    canvas.drawRRect(rect, stroke);
   }
 
   @override
@@ -829,16 +1205,28 @@ class _SentenceCard extends StatelessWidget {
 
   final SceneData data;
 
+  static List<String> _extractCardWords(String raw) {
+    // Prefer a quoted example sentence ('The small bird sings', 'I goed home')
+    // over the outer question prose ("In '...', which word describes...").
+    for (final m in RegExp(r"'([^']{4,64})'").allMatches(raw)) {
+      final candidate = m.group(1)!.trim();
+      final ws = candidate.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+      if (ws.length >= 2) return ws.take(8).toList();
+    }
+    return raw
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(7)
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final words = (data.text ?? '').split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .take(6)
-        .toList();
+    final words = _extractCardWords(data.text ?? '');
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         decoration: BoxDecoration(
           color: WatotoColors.deep,
           borderRadius: BorderRadius.circular(20),
@@ -871,4 +1259,505 @@ class _SentenceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+// -------------------------------------------------- extra math & clock scenes
+
+class _TenFrameScene extends StatelessWidget {
+  const _TenFrameScene({required this.filled});
+  final int filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: WatotoColors.cloud,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: WatotoColors.deep, width: 3),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var r = 0; r < 2; r++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var c = 0; c < 5; c++)
+                        Container(
+                          width: 42,
+                          height: 42,
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: WatotoColors.deep.withValues(alpha: 0.45),
+                              width: 2,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: (r * 5 + c) < filled
+                              ? Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: WatotoColors.mango,
+                                    border: Border.all(
+                                      color: WatotoColors.deep,
+                                      width: 2,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TwoGroupCompareScene extends StatelessWidget {
+  const _TwoGroupCompareScene({
+    required this.left,
+    required this.right,
+    this.glyph,
+  });
+
+  final int left;
+  final int right;
+  final String? glyph;
+
+  Widget _cluster(int count, Color color) {
+    return Container(
+      width: 118,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color, width: 2.5),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var i = 0; i < count; i++)
+                glyph != null
+                    ? Text(glyph!, style: const TextStyle(fontSize: 18))
+                    : Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: color,
+                          border: Border.all(
+                            color: WatotoColors.deep,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$count',
+            style: const TextStyle(
+              fontFamily: 'Baloo2',
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: WatotoColors.deep,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _cluster(left, WatotoColors.sky),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'vs',
+              style: TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: WatotoColors.deep,
+              ),
+            ),
+          ),
+          _cluster(right, WatotoColors.mango),
+        ],
+      ),
+    );
+  }
+}
+
+class _RaggedRowsScene extends StatelessWidget {
+  const _RaggedRowsScene({required this.rowCounts});
+  final List<int> rowCounts;
+
+  @override
+  Widget build(BuildContext context) {
+    final firstLen = rowCounts.isEmpty ? 0 : rowCounts.first;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var r = 0; r < rowCounts.length; r++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var c = 0; c < rowCounts[r]; c++)
+                    Container(
+                      width: 24,
+                      height: 24,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: rowCounts[r] == firstLen
+                            ? WatotoColors.sun
+                            : WatotoColors.berry,
+                        border: Border.all(
+                          color: WatotoColors.deep,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkipCountTrackScene extends StatelessWidget {
+  const _SkipCountTrackScene({required this.labels});
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Center(
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.center,
+          children: [
+            for (var i = 0; i < labels.length; i++) ...[
+              if (i > 0)
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: WatotoColors.sky,
+                ),
+              Container(
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: labels[i] == '?'
+                      ? WatotoColors.sun.withValues(alpha: 0.35)
+                      : WatotoColors.sky.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: labels[i] == '?'
+                        ? WatotoColors.mango
+                        : WatotoColors.sky,
+                    width: 2.5,
+                  ),
+                ),
+                child: Text(
+                  labels[i],
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: WatotoColors.deep,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BigMathBoardScene extends StatelessWidget {
+  const _BigMathBoardScene({
+    required this.left,
+    required this.op,
+    required this.right,
+    this.glyph,
+  });
+
+  final int left;
+  final String op;
+  final int right;
+  final String? glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    // Area-model decomposition for 2-digit × 1-digit (e.g. 23 × 4 -> [20 × 4] + [3 × 4])
+    if (op == '×' && left > 10 && left < 100 && left % 10 != 0 && right <= 9) {
+      final tensPart = (left ~/ 10) * 10;
+      final onesPart = left % 10;
+      return Padding(
+        padding: const EdgeInsets.all(18),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$left × $right',
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: WatotoColors.deep,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 7,
+                      child: Container(
+                        height: 68,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: WatotoColors.sky.withValues(alpha: 0.2),
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(14),
+                          ),
+                          border: Border.all(color: WatotoColors.sky, width: 2.5),
+                        ),
+                        child: Text(
+                          '$tensPart × $right',
+                          style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: WatotoColors.deep,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: Container(
+                        height: 68,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: WatotoColors.mango.withValues(alpha: 0.22),
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(14),
+                          ),
+                          border:
+                              Border.all(color: WatotoColors.mango, width: 2.5),
+                        ),
+                        child: Text(
+                          '$onesPart × $right',
+                          style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: WatotoColors.deep,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        decoration: BoxDecoration(
+          color: WatotoColors.cloud,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: WatotoColors.sky.withValues(alpha: 0.5),
+            width: 2.5,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (glyph != null) ...[
+              Text(glyph!, style: const TextStyle(fontSize: 28)),
+              const SizedBox(width: 10),
+            ],
+            Text(
+              '$left $op $right = ?',
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 30,
+                fontWeight: FontWeight.w900,
+                color: WatotoColors.deep,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClockFaceScenePainter extends CustomPainter {
+  _ClockFaceScenePainter(this.data);
+
+  final SceneData data;
+
+  ({int hour, int minute}) get _time {
+    final t = (data.text ?? '').toLowerCase();
+    final colon = RegExp(r'\b(1[0-2]|[1-9]):([0-5]\d)\b').firstMatch(t);
+    if (colon != null) {
+      return (
+        hour: int.parse(colon.group(1)!),
+        minute: int.parse(colon.group(2)!),
+      );
+    }
+    final little =
+        RegExp(r'\blittle\s+hand\s+(?:is\s+)?(?:on|past)\s+(1[0-2]|[1-9])\b')
+            .firstMatch(t);
+    final big =
+        RegExp(r'\bbig\s+hand\s+(?:is\s+)?on\s+(1[0-2]|[1-9])\b').firstMatch(t);
+    if (little != null || big != null) {
+      final h = little != null ? int.parse(little.group(1)!) : 3;
+      final bigNum = big != null ? int.parse(big.group(1)!) : 12;
+      final m = (bigNum % 12) * 5;
+      return (hour: h, minute: m);
+    }
+    final oclock =
+        RegExp(r"\b(1[0-2]|[1-9])\s*o['’]?clock\b").firstMatch(t);
+    if (oclock != null) {
+      return (hour: int.parse(oclock.group(1)!), minute: 0);
+    }
+    return (hour: 3, minute: 0);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (hour: hour, minute: minute) = _time;
+    final c = size.center(Offset.zero);
+    final r = math.min(size.width, size.height) * 0.44;
+
+    // Outer bezel + white dial
+    canvas.drawCircle(c, r, Paint()..color = WatotoColors.sky);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = WatotoColors.deep
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4,
+    );
+    canvas.drawCircle(c, r * 0.87, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      c,
+      r * 0.87,
+      Paint()
+        ..color = WatotoColors.deep.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    // 1..12 numerals + ticks
+    for (var n = 1; n <= 12; n++) {
+      final a = n * (math.pi / 6) - math.pi / 2;
+      final dir = Offset(math.cos(a), math.sin(a));
+      canvas.drawLine(
+        c + dir * (r * 0.78),
+        c + dir * (r * 0.84),
+        Paint()
+          ..color = WatotoColors.deep.withValues(alpha: 0.55)
+          ..strokeWidth = n % 3 == 0 ? 3 : 1.8
+          ..strokeCap = StrokeCap.round,
+      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$n',
+          style: TextStyle(
+            fontFamily: 'Baloo2',
+            fontSize: (r * 0.17).clamp(11.0, 17.0),
+            fontWeight: FontWeight.w900,
+            color: WatotoColors.deep,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final numCenter = c + dir * (r * 0.65);
+      tp.paint(canvas, numCenter - Offset(tp.width / 2, tp.height / 2));
+    }
+
+    // Minute hand (long, mango)
+    final mAngle = (minute / 60.0) * 2 * math.pi - math.pi / 2;
+    canvas.drawLine(
+      c,
+      c + Offset(math.cos(mAngle), math.sin(mAngle)) * (r * 0.64),
+      Paint()
+        ..color = WatotoColors.mango
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Hour hand (shorter, thick navy)
+    final hAngle =
+        (((hour % 12) + minute / 60.0) / 12.0) * 2 * math.pi - math.pi / 2;
+    canvas.drawLine(
+      c,
+      c + Offset(math.cos(hAngle), math.sin(hAngle)) * (r * 0.43),
+      Paint()
+        ..color = WatotoColors.deep
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Center cap
+    canvas.drawCircle(c, 6, Paint()..color = WatotoColors.deep);
+    canvas.drawCircle(c, 2.5, Paint()..color = WatotoColors.sun);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockFaceScenePainter old) =>
+      old.data.text != data.text;
 }
