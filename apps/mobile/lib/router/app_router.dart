@@ -49,6 +49,11 @@ bool debugSkipLoginGate = false;
 /// password field, so store screenshots and walkthroughs stalled on it. This
 /// is compile-time and defaults to false, so a build that does not ask for it
 /// is gated exactly as before.
+/// True only when launched via `lib/main_demo.dart` (`seedDemoFamily: true`).
+/// Prevents `--dart-define=DEMO_SKIP_LOGIN=true` from ever bypassing `/login`
+/// in a production `lib/main.dart` release binary.
+final isDemoEntrypointProvider = Provider<bool>((_) => false);
+
 const kDemoSkipLoginGate = bool.fromEnvironment('DEMO_SKIP_LOGIN');
 
 /// Router is provided (not a global) so each app instance — and each widget
@@ -99,7 +104,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Nothing else opens until the family has logged in *this run*. Watoto
       // keeps no session across launches, so this is the front door on every
       // start, not just the first one.
-      if (!s.authenticated && !debugSkipLoginGate && !kDemoSkipLoginGate) {
+      final allowDemoSkip =
+          kDemoSkipLoginGate &&
+          (!kReleaseMode || ref.read(isDemoEntrypointProvider));
+      if (!s.authenticated && !debugSkipLoginGate && !allowDemoSkip) {
         if (loc == '/login') return null;
         return gateWithReturn('/login', state.uri.toString());
       }

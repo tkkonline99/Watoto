@@ -42,7 +42,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
-    if (_next.text.length < 6) {
+    if (_next.text.length < OfflineStore.passwordMinLength) {
       return setState(() => _error = l10n.passwordTooShort);
     }
     setState(() {
@@ -252,7 +252,7 @@ class _AddEmailScreenState extends ConsumerState<AddEmailScreen> {
     if (!(email.contains('@') && email.contains('.') && email.length >= 5)) {
       return setState(() => _error = l10n.invalidEmail);
     }
-    if (_password.text.length < 6) {
+    if (_password.text.length < OfflineStore.passwordMinLength) {
       return setState(() => _error = l10n.passwordTooShort);
     }
     setState(() {

@@ -59,35 +59,51 @@ extension OfflineStoreSettings on OfflineStore {
 
   ConsentRecord get consent {
     final raw = _account.get('consent');
-    if (raw == null) return ConsentRecord.empty;
-    return ConsentRecord.fromJson(
-      (jsonDecode(raw) as Map).cast<String, dynamic>(),
-    );
+    if (raw == null || raw.isEmpty) return ConsentRecord.empty;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return ConsentRecord.empty;
+      return ConsentRecord.fromJson(decoded.cast<String, dynamic>());
+    } on Object {
+      return ConsentRecord.empty;
+    }
   }
 
   Future<void> saveConsent(ConsentRecord consent) =>
       _account.put('consent', jsonEncode(consent.toJson()));
 
   List<ChildProfile> get children {
-    return _account.keys
-        .where((k) => (k as String).startsWith('child:'))
-        .map(
-          (k) => ChildProfile.fromJson(
-            (jsonDecode(_account.get(k)!) as Map).cast<String, dynamic>(),
-          ),
-        )
-        .toList()
-      ..sort(
-        (a, b) => a.nickname.toLowerCase().compareTo(b.nickname.toLowerCase()),
-      );
+    final out = <ChildProfile>[];
+    for (final k in _account.keys) {
+      final key = k as String;
+      if (!key.startsWith('child:')) continue;
+      final raw = _account.get(key);
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          out.add(ChildProfile.fromJson(decoded.cast<String, dynamic>()));
+        }
+      } on Object {
+        // Ignore corrupt profile entry so app startup never bricks.
+      }
+    }
+    out.sort(
+      (a, b) => a.nickname.toLowerCase().compareTo(b.nickname.toLowerCase()),
+    );
+    return out;
   }
 
   ChildProfile? childById(String id) {
     final raw = _account.get('child:$id');
-    if (raw == null) return null;
-    return ChildProfile.fromJson(
-      (jsonDecode(raw) as Map).cast<String, dynamic>(),
-    );
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return ChildProfile.fromJson(decoded.cast<String, dynamic>());
+    } on Object {
+      return null;
+    }
   }
 
   Future<ChildProfile> addChild({
@@ -95,9 +111,13 @@ extension OfflineStoreSettings on OfflineStore {
     required String avatarKey,
     required int birthYear,
   }) async {
+    final cleanName = sanitizeChildNickname(nickname);
+    if (cleanName.isEmpty || !isCoppaSafeNickname(cleanName)) {
+      throw const StoreError(StoreErrorCode.nicknameRequired);
+    }
     final child = ChildProfile(
       id: OfflineStore._uuid.v4(),
-      nickname: nickname,
+      nickname: cleanName,
       avatarKey: avatarKey,
       birthYear: birthYear,
       ageBand: ageBandForBirthYear(birthYear),
@@ -121,8 +141,8 @@ extension OfflineStoreSettings on OfflineStore {
     if (child == null) {
       throw const StoreError(StoreErrorCode.childNotFound);
     }
-    final name = nickname.trim();
-    if (name.isEmpty) {
+    final name = sanitizeChildNickname(nickname);
+    if (name.isEmpty || !isCoppaSafeNickname(name)) {
       throw const StoreError(StoreErrorCode.nicknameRequired);
     }
     if (name == child.nickname) return child;

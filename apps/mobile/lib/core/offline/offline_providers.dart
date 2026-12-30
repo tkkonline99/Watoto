@@ -69,37 +69,37 @@ class SessionState {
     required this.loggedIn,
     required this.authenticated,
     required this.profilesRev,
+    this.parentUnlockedUntil,
   });
+
+  /// Auto-lock window for an unlocked Parent Zone session (zero pending Timers).
+  static const Duration parentUnlockTtl = Duration(minutes: 5);
 
   final bool onboardingComplete;
   final String? activeChildId;
   final bool parentUnlocked;
+  final DateTime? parentUnlockedUntil;
   final bool loggedIn; // a parent account session is active
   final int profilesRev; // bumps when the set of profiles changes
 
   /// Whether the family has passed `/login` in this run.
-  ///
-  /// Always starts false — no session survives a restart, by design — and is
-  /// what the router requires before it hands over any surface. Backgrounding
-  /// the app does *not* clear it: that re-locks the Parent Zone
-  /// ([lockParent]), but throwing a child back to a password prompt every time
-  /// they glance at another app would make the device unusable.
   final bool authenticated;
 
-  /// Whether the Parent Zone is open right now.
-  ///
-  /// Deliberately *only* [parentUnlocked]: signing in at the front door proves
-  /// a grown-up was present when the app opened, not that one is holding the
-  /// device now. The child uses the app all afternoon on that same session, so
-  /// letting [loggedIn] satisfy this handed them settings, consent, purchases
-  /// and account deletion. The grown-up re-proves it at the gate, and
-  /// [lockParent] closes it again when the app backgrounds.
-  bool get parentAccessAllowed => parentUnlocked;
+  /// Whether the Parent Zone is open right now and within its TTL window.
+  bool get parentAccessAllowed {
+    if (!parentUnlocked) return false;
+    final until = parentUnlockedUntil;
+    if (until != null && DateTime.now().isAfter(until)) {
+      return false;
+    }
+    return true;
+  }
 
   SessionState _copy({
     bool? onboardingComplete,
     Object? activeChildId = _unset,
     bool? parentUnlocked,
+    Object? parentUnlockedUntil = _unset,
     bool? loggedIn,
     bool? authenticated,
     int? profilesRev,
@@ -109,6 +109,9 @@ class SessionState {
         ? this.activeChildId
         : activeChildId as String?,
     parentUnlocked: parentUnlocked ?? this.parentUnlocked,
+    parentUnlockedUntil: parentUnlockedUntil == _unset
+        ? this.parentUnlockedUntil
+        : parentUnlockedUntil as DateTime?,
     loggedIn: loggedIn ?? this.loggedIn,
     authenticated: authenticated ?? this.authenticated,
     profilesRev: profilesRev ?? this.profilesRev,
@@ -174,15 +177,23 @@ class SessionController extends StateNotifier<SessionState> {
       } catch (_) {
         // Keep offline session active if cloud registration is temporarily unreachable.
       }
+    } else if (consent.coreData && _auth != null) {
+      unawaited(() async {
+        try {
+          await _auth.ensureAnonymousSession();
+        } on Object {
+          // Offline fallback.
+        }
+      }());
     }
     state = state._copy(
       onboardingComplete: true,
       activeChildId: child.id,
       loggedIn: accountEmail != null,
-      // Fresh onboarding unlocks parent for setup; backgrounds re-lock.
-      parentUnlocked: true,
-      // The grown-up just chose the password/PIN, so don't turn round and ask
-      // for it — this run is authenticated. The next launch will ask.
+      // Onboarding lands directly on ChildHomeScreen ('/'), so keep the Parent
+      // Zone locked until a grown-up explicitly unlocks it via PIN/password.
+      parentUnlocked: false,
+      parentUnlockedUntil: null,
       authenticated: true,
       profilesRev: state.profilesRev + 1,
     );
@@ -282,6 +293,7 @@ class SessionController extends StateNotifier<SessionState> {
     state = state._copy(
       loggedIn: false,
       parentUnlocked: false,
+      parentUnlockedUntil: null,
       authenticated: false,
     );
   }
@@ -337,12 +349,19 @@ class SessionController extends StateNotifier<SessionState> {
 
   /// A grown-up has re-proved themselves at the Parent Zone gate. Also implies
   /// authentication — they just typed the credential the front door asks for.
-  void unlockParent() {
+  void unlockParent({Duration ttl = SessionState.parentUnlockTtl}) {
     _analytics.log(AnalyticsEvents.parentUnlock);
-    state = state._copy(parentUnlocked: true, authenticated: true);
+    state = state._copy(
+      parentUnlocked: true,
+      parentUnlockedUntil: DateTime.now().add(ttl),
+      authenticated: true,
+    );
   }
 
-  void lockParent() => state = state._copy(parentUnlocked: false);
+  void lockParent() => state = state._copy(
+    parentUnlocked: false,
+    parentUnlockedUntil: null,
+  );
 
   /// Bumps [profilesRev] so avatar/equip changes refresh home/picker.
   void touchProfiles() =>

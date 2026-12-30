@@ -29,41 +29,55 @@ service cloud.firestore {
                  || incoming().updatedAt >= existing().updatedAt);
     }
 
+    function validAccountEmailField() {
+      return !('email' in incoming())
+             || (incoming().email is string
+                 && incoming().email.size() >= 3
+                 && incoming().email.size() <= 254
+                 && (!('email' in request.auth.token) || incoming().email == request.auth.token.email));
+    }
+
     // ---- account holder (parent) ----
     match /accounts/{uid} {
       allow read: if isOwner(uid);
-      // create at sign-up: uid must match, and the client may not set server-owned fields
+      // create at sign-up: uid must match, client may not set server-owned or privilege fields,
+      // and email (if supplied) must match the authenticated token email.
       allow create: if isOwner(uid)
+                    && incoming().keys().size() <= 16
                     && !incoming().keys().hasAny([
-                      'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'lastAppleNotificationAt'
-                    ]);
+                      'plan', 'entitlementExpiry', 'activeSubscriptionKey', 'deletedAt',
+                      'purgeAfter', 'playCredits', 'lastAppleNotificationAt',
+                      'role', 'isAdmin', 'admin'
+                    ])
+                    && validAccountEmailField();
       // updates: client may change only safe profile/settings fields, never entitlement/lifecycle.
       // Email is immutable once set, but may be attached once when upgrading an anonymous account doc.
       allow update: if isOwner(uid)
+                    && incoming().keys().size() <= 20
                     && !request.resource.data.diff(resource.data).affectedKeys()
                           .hasAny([
-                            'plan', 'entitlementExpiry', 'deletedAt', 'purgeAfter', 'playCredits', 'lastAppleNotificationAt'
+                            'plan', 'entitlementExpiry', 'activeSubscriptionKey', 'deletedAt',
+                            'purgeAfter', 'playCredits', 'lastAppleNotificationAt',
+                            'role', 'isAdmin', 'admin'
                           ])
                     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
-                        || (!('email' in resource.data)
-                            && incoming().email is string
-                            && incoming().email.size() >= 3
-                            && incoming().email.size() <= 254
-                            && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)));
+                        || (!('email' in resource.data) && validAccountEmailField()));
       allow delete: if false; // deletion is handled by the requestAccountDeletion function
 
-      // ---- child profiles (minimal, parent-created) ----
+      // ---- child profiles (minimal, parent-created, strict field allowlist — zero child PII) ----
       match /profiles/{profileId} {
         function validProfile() {
-          return incoming().displayName is string
+          return profileId.size() <= 64
+                 && incoming().displayName is string
                  && incoming().displayName.size() >= 1
                  && incoming().displayName.size() <= 40
                  && incoming().ageBand is string
                  && incoming().ageBand.size() <= 16
                  && incoming().keys().size() <= 12
-                 // disallow any field that looks like child PII
-                 && !incoming().keys().hasAny([
-                   'realName', 'fullName', 'email', 'phone', 'address', 'geo', 'photo', 'dob', 'birthDate', 'school'
+                 && incoming().keys().hasOnly([
+                   'displayName', 'ageBand', 'avatar', 'avatarKey', 'stage',
+                   'locale', 'learningLocale', 'birthYear', 'settings',
+                   'createdAt', 'updatedAt'
                  ]);
         }
         allow read, delete: if isOwner(uid);
@@ -74,6 +88,7 @@ service cloud.firestore {
           allow read, delete: if isOwner(uid);
           // offline-first sync: owner may write, last-write-wins by updatedAt
           allow create, update: if isOwner(uid)
+                                && itemId.size() <= 128
                                 && incoming().updatedAt is timestamp
                                 && incoming().keys().size() <= 16
                                 && isNewer();
@@ -86,7 +101,8 @@ service cloud.firestore {
                                 && docId.size() <= 32
                                 && incoming().keys().hasOnly(['habitatItems', 'galleryItems', 'updatedAt'])
                                 && (!('habitatItems' in incoming()) || (incoming().habitatItems is list && incoming().habitatItems.size() <= 60))
-                                && (!('galleryItems' in incoming()) || (incoming().galleryItems is list && incoming().galleryItems.size() <= 40));
+                                && (!('galleryItems' in incoming()) || (incoming().galleryItems is list && incoming().galleryItems.size() <= 40))
+                                && (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && isNewer()));
         }
       }
 
@@ -94,9 +110,17 @@ service cloud.firestore {
       match /consents/{consentId} {
         allow read:   if isOwner(uid);
         allow create: if isOwner(uid)
+                      && consentId.size() <= 64
                       && incoming().policyVersion is string
+                      && incoming().policyVersion.size() >= 1
+                      && incoming().policyVersion.size() <= 32
                       && incoming().method is string
-                      && incoming().keys().size() <= 8;
+                      && incoming().method.size() >= 1
+                      && incoming().method.size() <= 64
+                      && (!('scope' in incoming()) || (incoming().scope is string && incoming().scope.size() <= 128))
+                      && (!('profileId' in incoming()) || incoming().profileId == null || (incoming().profileId is string && incoming().profileId.size() <= 64))
+                      && (!('timestamp' in incoming()) || incoming().timestamp == request.time)
+                      && incoming().keys().hasOnly(['policyVersion', 'method', 'scope', 'profileId', 'timestamp']);
         allow update, delete: if false; // immutable; purged only by the deletion runbook
       }
     }
@@ -110,7 +134,8 @@ service cloud.firestore {
                && incoming().classCode.size() <= 12
                && incoming().focusSubject is string
                && incoming().focusSubject.size() >= 1
-               && incoming().focusSubject.size() <= 64;
+               && incoming().focusSubject.size() <= 64
+               && incoming().keys().hasOnly(['ownerUid', 'classCode', 'focusSubject', 'updatedAt']);
       }
       // Students knowing a classCode may read that specific classroom,
       // while listing classrooms is restricted to the teacher who owns them.
@@ -122,22 +147,27 @@ service cloud.firestore {
                     && validClassroom();
       allow delete: if signedIn() && existing().ownerUid == request.auth.uid;
 
-      // Student check-ins (no child PII; nickname + completedCount only)
+      // Student check-ins (no child PII; nickname + completedCount only, classroom must exist)
       match /roster/{studentId} {
+        function classroomExists() {
+          return exists(/databases/$(database)/documents/classrooms/$(classCode));
+        }
         function isClassroomOwner() {
-          return exists(/databases/$(database)/documents/classrooms/$(classCode))
+          return classroomExists()
                  && get(/databases/$(database)/documents/classrooms/$(classCode)).data.ownerUid == request.auth.uid;
         }
         function validRosterEntry() {
-          return incoming().accountUid == request.auth.uid
+          return studentId.size() <= 64
+                 && incoming().accountUid == request.auth.uid
                  && incoming().nickname is string
                  && incoming().nickname.size() >= 1
                  && incoming().nickname.size() <= 30
-                 && (!('completedCount' in incoming()) || (incoming().completedCount is int && incoming().completedCount >= 0))
-                 && incoming().keys().size() <= 8;
+                 && (!('completedCount' in incoming()) || (incoming().completedCount is int && incoming().completedCount >= 0 && incoming().completedCount <= 100000))
+                 && (!('studentId' in incoming()) || incoming().studentId == studentId)
+                 && incoming().keys().hasOnly(['accountUid', 'studentId', 'nickname', 'completedCount', 'updatedAt']);
         }
         allow read: if signedIn() && ((resource != null && existing().accountUid == request.auth.uid) || isClassroomOwner());
-        allow create: if signedIn() && validRosterEntry();
+        allow create: if signedIn() && classroomExists() && validRosterEntry();
         allow update: if signedIn()
                       && resource != null
                       && existing().accountUid == request.auth.uid

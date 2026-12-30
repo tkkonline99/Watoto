@@ -73,6 +73,9 @@ Future<BackupRestoreResult> restoreFamilyBackup(
   String raw, {
   bool overwrite = false,
 }) async {
+  if (raw.length > 5 * 1024 * 1024) {
+    throw const FormatException('Backup file exceeds the 5 MB safety limit.');
+  }
   // The export writes "<backup>\n---\n<readable json>"; take the first half.
   final head = raw.split('\n---\n').first.trim();
   final Object? decoded;
@@ -687,13 +690,16 @@ class CloudSyncClient {
     required String idToken,
     String? email,
   }) async {
-    if (kReleaseMode && !baseUrl.startsWith('https://')) {
+    if (!kDebugMode && !baseUrl.startsWith('https://')) {
       return false;
     }
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) return false;
+    final encodedUid = Uri.encodeComponent(cleanUid);
     final backup = buildFamilyBackup(store, email: email);
     final res = await _client
         .put(
-          Uri.parse('$baseUrl/accounts/$uid/backup'),
+          Uri.parse('$baseUrl/accounts/$encodedUid/backup'),
           headers: {
             'content-type': 'application/json',
             'authorization': 'Bearer $idToken',
@@ -711,9 +717,17 @@ class CloudSyncClient {
     required String uid,
     required String idToken,
   }) async {
+    if (!kDebugMode && !baseUrl.startsWith('https://')) {
+      throw StateError('HTTPS is required for cloud backup restore in non-debug builds.');
+    }
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      throw ArgumentError.value(uid, 'uid', 'Must not be empty');
+    }
+    final encodedUid = Uri.encodeComponent(cleanUid);
     final res = await _client
         .get(
-          Uri.parse('$baseUrl/accounts/$uid/backup'),
+          Uri.parse('$baseUrl/accounts/$encodedUid/backup'),
           headers: {
             'accept': 'application/json',
             'authorization': 'Bearer $idToken',

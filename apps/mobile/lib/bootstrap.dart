@@ -19,6 +19,7 @@ import 'features/auth/auth_service.dart';
 import 'features/auth/firebase_auth_service.dart';
 import 'features/onboarding/consent.dart';
 import 'firebase/firebase_bootstrap.dart';
+import 'router/app_router.dart';
 // LocalAuthService is exported via auth_service.dart
 
 /// Shared startup for mobile, web, **and desktop** (Windows/macOS/Linux).
@@ -72,21 +73,24 @@ Future<ProviderContainer> bootstrapWatoto({
     overrides: [
       offlineStoreProvider.overrideWithValue(store),
       authServiceProvider.overrideWithValue(auth),
+      isDemoEntrypointProvider.overrideWithValue(seedDemoFamily),
     ],
   );
 
-  // Anonymous session is best-effort — local always works; Firebase throws
-  // only when USE_FIREBASE is on without packages (ignored here so boot works).
-  unawaited(() async {
-    try {
-      await container.read(authServiceProvider).ensureAnonymousSession();
-    } on Object {
-      // Stay offline; parent can still use LocalAuth after flipping the flag off.
-    }
-  }());
+  // COPPA pre-consent network guard: only establish a network/Firebase session
+  // and start background sync AFTER onboarding and coreData parental consent!
+  if (store.onboardingComplete && store.consent.coreData) {
+    unawaited(() async {
+      try {
+        await container.read(authServiceProvider).ensureAnonymousSession();
+      } on Object {
+        // Stay offline; parent can still use LocalAuth after flipping the flag off.
+      }
+    }());
+  }
   // Warm up downloaded neural voice-pack clip index so packs work across restarts.
   unawaited(container.read(voicePackServiceProvider).warmUpIndex());
-  // syncLifecycleProvider.attach() performs the initial flush and registers lifecycle listeners.
+  // syncLifecycleProvider.attach() registers lifecycle listeners; flush is gated on consent.
   container.read(syncLifecycleProvider).attach();
 
   // Session denominator: every funnel rate above is meaningless without it.

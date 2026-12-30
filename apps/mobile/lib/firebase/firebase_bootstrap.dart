@@ -41,7 +41,9 @@ Future<bool> initializeWatotoFirebase({FirebaseOptions? options}) async {
     _firebaseInitialized = true;
     return true;
   } catch (e) {
-    debugPrint('Watoto Firebase initialization skipped (offline fallback): $e');
+    if (kDebugMode) {
+      debugPrint('Watoto Firebase initialization skipped (offline fallback): $e');
+    }
     _firebaseInitialized = false;
     return false;
   }

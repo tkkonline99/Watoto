@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -101,16 +100,13 @@ class LocalAuthService implements AuthService {
   }
 
   /// Offline password reset: create code + mailto payload.
+  /// Never logs the reset code or email address to console/logcat in any mode.
   Future<PasswordResetRequestResult> requestLocalPasswordReset(
     String email,
   ) async {
     final store = _requireStore;
     final code = await store.beginPasswordReset(email);
     final uri = _mailtoReset(email.trim(), code);
-    if (kDebugMode) {
-      // Help desktop/web QA without a mail server.
-      debugPrint('Watoto local password reset code for $email: $code');
-    }
     return PasswordResetRequestResult(
       email: email.trim(),
       localResetCode: code,

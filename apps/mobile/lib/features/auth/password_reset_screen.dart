@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/analytics/analytics.dart';
 import '../../core/l10n/store_error_text.dart';
+import '../../core/offline/hive_key_manager.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -61,7 +64,14 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
   // between them and the Parent Zone.
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(HiveKeyManager.setSecureScreen(true));
+  }
+
+  @override
   void dispose() {
+    unawaited(HiveKeyManager.setSecureScreen(false));
     _email.dispose();
     _code.dispose();
     _password.dispose();
@@ -89,22 +99,14 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
         auth.bindStore(ref.read(offlineStoreProvider));
         final result = await auth.requestLocalPasswordReset(email);
         final code = result.localResetCode;
-        // Show the code first. It is the thing the parent came for, and the
-        // clipboard is a convenience on top — a platform that refuses the
-        // write (or has no clipboard at all) must not cost them their code,
-        // which is exactly what happened while this ran the other way round.
+        // Show the code on screen without automatically writing plaintext
+        // secrets to the shared OS clipboard (which any background app or
+        // clipboard manager can read).
         setState(() {
           _localCode = code;
           _sent = true;
-          _info = null; // the code block below carries the message now
+          _info = null;
         });
-        if (code != null) {
-          try {
-            await Clipboard.setData(ClipboardData(text: code));
-          } catch (_) {
-            // Nothing to tell the family: the code is already on screen.
-          }
-        }
       } else {
         await auth.sendPasswordResetEmail(email);
         setState(() {
@@ -127,7 +129,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
 
   Future<void> _confirmReset() async {
     final l10n = AppLocalizations.of(context);
-    if (_password.text.length < 6) {
+    if (_password.text.length < OfflineStore.passwordMinLength) {
       setState(() => _error = l10n.passwordTooShort);
       return;
     }

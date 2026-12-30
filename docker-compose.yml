@@ -1,4 +1,4 @@
-# Local development services for the Watoto API
+# Local development services for the Watoto API (bound strictly to loopback 127.0.0.1)
 # Usage: docker compose up -d
 services:
   postgres:
@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: watoto
       POSTGRES_DB: watoto
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,8 +19,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--protected-mode", "yes", "--bind", "0.0.0.0"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
 volumes:
   pgdata:

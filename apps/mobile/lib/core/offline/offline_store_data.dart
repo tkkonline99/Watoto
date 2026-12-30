@@ -83,15 +83,19 @@ extension OfflineStoreData on OfflineStore {
     String? stack,
     bool fatal = false,
     DateTime? at,
-  }) =>
-      _appendDiag('crashLog', {
-        // Truncated: a stack trace is diagnostic, not an archive.
-        'error': error.length > 400 ? error.substring(0, 400) : error,
-        if (stack != null)
-          'stack': stack.length > 2000 ? stack.substring(0, 2000) : stack,
-        'fatal': fatal,
-        'at': (at ?? DateTime.now().toUtc()).toIso8601String(),
-      });
+  }) {
+    final safeError = redactSensitiveText(error);
+    final safeStack = stack == null ? null : redactSensitiveText(stack);
+    return _appendDiag('crashLog', {
+      // Truncated & PII/token-scrubbed: a stack trace is diagnostic, not an archive.
+      'error': safeError.length > 400 ? safeError.substring(0, 400) : safeError,
+      if (safeStack != null)
+        'stack':
+            safeStack.length > 2000 ? safeStack.substring(0, 2000) : safeStack,
+      'fatal': fatal,
+      'at': (at ?? DateTime.now().toUtc()).toIso8601String(),
+    });
+  }
 
   Future<void> clearDiagnostics() async {
     await _account.delete('analyticsLog');
@@ -149,6 +153,83 @@ extension OfflineStoreData on OfflineStore {
   ///
   /// Throws [FormatException] on anything that is not a Watoto backup, so a
   /// parent who picks the wrong file gets told rather than silently nothing.
+  static const _allowedRestoreAccountExactKeys = <String>{
+    'onboardingComplete',
+    'activeChildId',
+    'localeCode',
+    'textScale',
+    'narrationEnabled',
+    'dyslexiaFriendly',
+    'highContrast',
+    'reducedMotion',
+    'bedtimeMode',
+    'remindersEnabled',
+    'reminderHour',
+    'reminderMinute',
+    'savanna_habitat_v1',
+    'creative_gallery_v1',
+    'classroom_focus_v1',
+  };
+
+  static const _allowedRestoreAccountPrefixes = <String>[
+    'child:',
+    'preferredStage:',
+    'dailyDone:',
+    'dailyTarget:',
+    'tourDone:',
+    'tourPrompted:',
+    'seenBadges:',
+    'lastPlayed:',
+    'avatars:',
+    'themes:',
+    'theme:',
+    'highfive:',
+    'stretch:',
+    'attempts:',
+    'review:',
+    'streakDate:',
+    'coinsDay:',
+    'decor:',
+    'mascotName:',
+    'subjects:',
+    'cheer:',
+    'streakShieldWeek:',
+    'streakShieldUsedAt:',
+    'savanna_habitat_v1:',
+    'creative_gallery_v1:',
+  ];
+
+  static const _allowedRestoreProgressPrefixes = <String>[
+    'lesson:',
+    'quiz:',
+    'story:',
+  ];
+
+  static const _allowedRestoreStatsPrefixes = <String>[
+    'xp:',
+    'coins:',
+    'streak:',
+    'stars:',
+  ];
+
+  static bool _isAllowedRestoreAccountKey(String key) {
+    if (key.isEmpty || key.length > 160) return false;
+    if (OfflineStore._backupExcludedKeys.contains(key)) return false;
+    if (_allowedRestoreAccountExactKeys.contains(key)) return true;
+    return _allowedRestoreAccountPrefixes.any(key.startsWith);
+  }
+
+  static bool _isAllowedRestoreProgressKey(String key) =>
+      key.isNotEmpty &&
+      key.length <= 200 &&
+      _allowedRestoreProgressPrefixes.any(key.startsWith);
+
+  static bool _isAllowedRestoreStatKey(String key) =>
+      key.isNotEmpty &&
+      key.length <= 160 &&
+      !OfflineStore._backupExcludedStatKeys.contains(key) &&
+      _allowedRestoreStatsPrefixes.any(key.startsWith);
+
   Future<BackupRestoreResult> restoreBackupBundle(
     Map<String, dynamic> bundle, {
     bool overwrite = false,
@@ -166,30 +247,60 @@ extension OfflineStoreData on OfflineStore {
     final progress = (bundle['progress'] as Map?)?.cast<String, dynamic>() ?? {};
     final stats = (bundle['stats'] as Map?)?.cast<String, dynamic>() ?? {};
 
+    if (account.length > 5000 || progress.length > 25000 || stats.length > 5000) {
+      throw const FormatException('Backup exceeds maximum supported entry count.');
+    }
+
     var childrenRestored = 0;
     var progressRestored = 0;
 
     for (final e in account.entries) {
-      if (OfflineStore._backupExcludedKeys.contains(e.key)) continue;
+      if (!_isAllowedRestoreAccountKey(e.key)) continue;
       final value = e.value;
-      if (value is! String) continue;
+      if (value is! String || value.length > 65536) continue;
+      var normalizedValue = value;
+      if (e.key.startsWith('child:')) {
+        if (childrenRestored >= 50) continue;
+        try {
+          final parsedMap = (jsonDecode(value) as Map).cast<String, dynamic>();
+          final parsedChild = ChildProfile.fromJson(parsedMap);
+          final safeNick = sanitizeChildNickname(parsedChild.nickname);
+          if (safeNick.isEmpty || parsedChild.id.trim().isEmpty) continue;
+          normalizedValue = jsonEncode(
+            parsedChild.copyWith(nickname: safeNick).toJson(),
+          );
+        } on Object {
+          continue; // Skip malformed child profile entry rather than poisoning Hive.
+        }
+      }
       final exists = _account.get(e.key) != null;
       if (exists && !overwrite) continue;
-      await _account.put(e.key, value);
+      await _account.put(e.key, normalizedValue);
       if (e.key.startsWith('child:')) childrenRestored++;
     }
+
     for (final e in progress.entries) {
+      if (!_isAllowedRestoreProgressKey(e.key)) continue;
       final value = e.value;
-      if (value is! String) continue;
+      if (value is! String || value.length > 16384) continue;
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is! Map) continue;
+      } on Object {
+        continue;
+      }
       if (_progress.get(e.key) != null && !overwrite) continue;
       await _progress.put(e.key, value);
       progressRestored++;
     }
-    // Counters merge by max so a restore never subtracts.
+
+    // Counters merge by max and clamp to [0, 10_000_000] to prevent overflow/tampering.
+    const maxSafeStatCounter = 10000000;
     for (final e in stats.entries) {
-      if (OfflineStore._backupExcludedStatKeys.contains(e.key)) continue;
-      final value = (e.value as num?)?.toInt();
-      if (value == null) continue;
+      if (!_isAllowedRestoreStatKey(e.key)) continue;
+      final rawVal = (e.value as num?)?.toInt();
+      if (rawVal == null || rawVal < 0) continue;
+      final value = rawVal > maxSafeStatCounter ? maxSafeStatCounter : rawVal;
       final current = _stats.get(e.key) ?? 0;
       await _stats.put(e.key, value > current ? value : current);
     }

@@ -76,7 +76,7 @@ import UserNotifications
       name: "app.watoto.keystore",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
-    keystoreChannel.setMethodCallHandler { call, result in
+    keystoreChannel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "getOrCreateHiveKey":
         if let keyData = Self.getOrCreateKeychainHiveKey() {
@@ -84,10 +84,34 @@ import UserNotifications
         } else {
           result(nil)
         }
+      case "setSecureScreen":
+        let args = call.arguments as? [String: Any]
+        self?.secureScreenEnabled = (args?["secure"] as? Bool) ?? false
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private var secureScreenEnabled: Bool = false
+  private var privacyBlurView: UIVisualEffectView?
+
+  override func applicationWillResignActive(_ application: UIApplication) {
+    if secureScreenEnabled, let win = self.window, privacyBlurView == nil {
+      let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+      blur.frame = win.bounds
+      blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      win.addSubview(blur)
+      privacyBlurView = blur
+    }
+    super.applicationWillResignActive(application)
+  }
+
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    privacyBlurView?.removeFromSuperview()
+    privacyBlurView = nil
+    super.applicationDidBecomeActive(application)
   }
 
   private static func getOrCreateKeychainHiveKey() -> Data? {
@@ -105,13 +129,10 @@ import UserNotifications
     if status == errSecSuccess, let existing = item as? Data, existing.count == 32 {
       return existing
     }
+    // Never delete or overwrite an existing Keychain entry if the device is
+    // temporarily locked (`errSecInteractionNotAllowed`); fail closed instead.
     if status != errSecItemNotFound {
-      let deleteQuery: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: service,
-        kSecAttrAccount as String: account,
-      ]
-      SecItemDelete(deleteQuery as CFDictionary)
+      return nil
     }
     var bytes = [UInt8](repeating: 0, count: 32)
     guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {

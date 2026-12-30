@@ -1,12 +1,26 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Saves [bytes] as a temporary PDF file on IO platforms and returns the path.
+import 'package:path_provider/path_provider.dart';
+
+import '../../core/security/crypto_utils.dart';
+
+/// Saves [bytes] as an app-private PDF file on IO platforms with strict
+/// basename sanitization (preventing `../` path traversal and avoiding shared
+/// world-readable `/tmp` directories where possible).
 Future<String> saveOrDownloadPdf({
   required Uint8List bytes,
   required String filename,
 }) async {
-  final file = File('${Directory.systemTemp.path}/$filename');
+  final safeName = sanitizePdfFilename(filename);
+  Directory targetDir;
+  try {
+    targetDir = await getTemporaryDirectory();
+  } on Object {
+    targetDir = await Directory.systemTemp.createTemp('watoto_pdf_');
+  }
+  await targetDir.create(recursive: true);
+  final file = File('${targetDir.path}${Platform.pathSeparator}$safeName');
   await file.writeAsBytes(bytes, flush: true);
   return file.path;
 }

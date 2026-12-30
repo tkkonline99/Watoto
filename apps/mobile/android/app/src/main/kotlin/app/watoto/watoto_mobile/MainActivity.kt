@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.speech.RecognizerIntent
 import android.util.Base64
+import android.view.WindowManager
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -58,6 +59,7 @@ class MainActivity : FlutterActivity() {
                         )
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     }
                     try {
                         startActivityForResult(intent, speechRequestCode)
@@ -99,6 +101,17 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getOrCreateHiveKey" -> result.success(getOrCreateKeystoreHiveKey())
+                "setSecureScreen" -> {
+                    val secure = call.argument<Boolean>("secure") ?: false
+                    runOnUiThread {
+                        if (secure) {
+                            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    }
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -139,7 +152,7 @@ class MainActivity : FlutterActivity() {
                     GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
                 )
                 val unwrapped = cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
-                if (unwrapped.size == 32) return unwrapped
+                return if (unwrapped.size == 32) unwrapped else null
             }
 
             val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }

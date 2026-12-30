@@ -341,8 +341,10 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen> {
               ],
               const SizedBox(height: 14),
               SavannaWordOfTheDayCard(locale: lang),
-              const SizedBox(height: 12),
-              _AiKidToolsRow(locale: lang),
+              if (store.consent.aiFeatures) ...[
+                const SizedBox(height: 12),
+                _AiKidToolsRow(locale: lang),
+              ],
               const SizedBox(height: 10),
               Row(
                 children: [

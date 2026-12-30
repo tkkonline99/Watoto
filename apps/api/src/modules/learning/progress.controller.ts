@@ -1,11 +1,17 @@
 import { BadRequestException, Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { boundedClientDateSchema } from '../../common/security/json-guard';
+import { RateLimit } from '../../common/security/rate-limit.guard';
 import { AuthedRequest, JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProgressService } from './progress.service';
 
 // Content ids are slugs from the content library (e.g. s08.math.lesson.01),
-// not UUIDs — so they validate as non-empty strings. clientOpId stays a UUID.
-const contentId = z.string().min(1).max(80);
+// not UUIDs — so they validate as bounded safe slugs. clientOpId stays a UUID.
+const contentId = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[A-Za-z0-9._-]+$/);
 
 const progressSchema = z.object({
   childId: z.string().uuid().optional(),
@@ -13,7 +19,7 @@ const progressSchema = z.object({
   status: z.enum(['not_started', 'in_progress', 'completed', 'mastered']),
   scorePct: z.number().int().min(0).max(100).optional(),
   timeSpentS: z.number().int().min(0).max(86400).default(0),
-  clientUpdatedAt: z.coerce.date(),
+  clientUpdatedAt: boundedClientDateSchema,
 });
 
 const quizAttemptSchema = z.object({
@@ -25,7 +31,7 @@ const quizAttemptSchema = z.object({
     .array(
       z.object({
         questionId: contentId,
-        selectedIndex: z.number().int().min(0),
+        selectedIndex: z.number().int().min(0).max(32),
       }),
     )
     .min(1)
@@ -34,6 +40,7 @@ const quizAttemptSchema = z.object({
 
 @Controller('progress')
 @UseGuards(JwtAuthGuard)
+@RateLimit({ limit: 60, windowMs: 60_000 })
 export class ProgressController {
   constructor(private readonly progress: ProgressService) {}
 

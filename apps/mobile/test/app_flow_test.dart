@@ -565,8 +565,10 @@ void main() {
       await pumpTall(tester);
       await tapLetsGo(tester);
 
-      // Email prefilled, password demanded.
-      expect(find.text('mom@example.com'), findsOneWidget);
+      // Masked email hint shown (so a child reading /login cannot copy the
+      // parent's full email address into /password-reset), password demanded.
+      expect(find.text('m***@example.com'), findsOneWidget);
+      expect(find.text('mom@example.com'), findsNothing);
       final password = find.byType(TextField).at(1);
 
       await tester.enterText(password, 'wrong-one');

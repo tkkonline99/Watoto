@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
@@ -12,6 +11,7 @@ import '../../domain/models/child_profile.dart';
 import '../../domain/rules/review.dart';
 import '../../domain/rules/streak.dart';
 import '../../domain/rules/username.dart';
+import '../security/crypto_utils.dart';
 import 'store_error.dart';
 import 'sync_op.dart';
 
@@ -79,13 +79,26 @@ class OfflineStore {
     'pinSalt',
     'pinFailCount',
     'pinLockedUntil',
+    'pinStrikeTier',
+    'accountEmail',
     'accountHash',
     'accountSalt',
+    'pwFailCount',
+    'pwLockedUntil',
+    'pwStrikeTier',
     'pwResetHash',
     'pwResetSalt',
     'pwResetExp',
     'pwResetEmail',
     'pwResetFails',
+    'pwResetReqCount',
+    'pwResetReqWindow',
+    'consent',
+    'analyticsOptIn',
+    'screenTimeLimit',
+    'screenTimeDay',
+    'dailyPlayLimit',
+    'dailyPlayDay',
     'plan',
     'entitlementExpiry',
     'hadPremium',
@@ -98,6 +111,8 @@ class OfflineStore {
 
   static const _backupExcludedStatKeys = {
     'playCredits',
+    'screenTimeUsed',
+    'dailyPlaysUsed',
   };
 
 
@@ -121,6 +136,28 @@ class OfflineStore {
         ? HiveAesCipher(encryptionKey)
         : null;
     if (cipher == null) {
+      // Fail-closed guard: never open an already-encrypted family database
+      // without its AES-256 cipher (prevents silent plaintext downgrade and
+      // prevents Hive's crashRecovery from truncating encrypted frames).
+      if (await Hive.boxExists('watoto_box_meta')) {
+        final meta = await Hive.openBox<String>(
+          'watoto_box_meta',
+          crashRecovery: false,
+        );
+        try {
+          const boxNames = ['progress', 'sync_queue', 'stats', 'account'];
+          final hasEncryptedBox = boxNames.any(
+            (n) => meta.get('encrypted:$n') == 'v1',
+          );
+          if (hasEncryptedBox) {
+            throw StateError(
+              'Refusing to open AES-256 encrypted Hive boxes without an encryptionKey.',
+            );
+          }
+        } finally {
+          await meta.close();
+        }
+      }
       return OfflineStore._(
         await Hive.openBox<String>('progress'),
         await Hive.openBox<String>('sync_queue'),
@@ -276,23 +313,37 @@ class OfflineStore {
 
   bool get hasPin => _account.get('pinHash') != null;
 
-  /// Local parent gate. A salted SHA-256 keeps the PIN out of plaintext on
-  /// device; the production design uses argon2id server-side (docs/16 §16.1).
-  /// Soft gate only — not high-security authentication.
+  /// Local parent gate hashed with PBKDF2-HMAC-SHA256 (`100,000` iterations,
+  /// 128-bit cryptographic salt) and verified in constant time.
   Future<void> setPin(String pin) async {
-    await _account.put('pinSalt', _uuid.v4());
-    await _account.put('pinHash', _hashPin(pin));
-    await clearPinFailures();
+    await _account.put('pinHash', hashSecretPbkdf2(pin));
+    if (_account.containsKey('pinSalt')) {
+      await _account.delete('pinSalt');
+    }
+    await clearPinFailures(resetStrikeTier: true);
   }
 
   bool verifyPin(String pin) =>
-      hasPin && _hashPin(pin) == _account.get('pinHash');
+      hasPin &&
+      verifySecretWithLegacySupport(
+        secret: pin,
+        storedHash: _account.get('pinHash'),
+        legacySalt: _account.get('pinSalt'),
+      ).matched;
 
   /// Max wrong PIN tries before a temporary lockout.
   static const int pinMaxAttempts = 5;
 
-  /// Lockout duration after [pinMaxAttempts] failures.
+  /// Base lockout duration after the first [pinMaxAttempts] failures;
+  /// subsequent lockouts escalate exponentially (2m -> 5m -> 15m -> 60m).
   static const Duration pinLockoutDuration = Duration(minutes: 2);
+
+  static Duration _backoffDurationForTier(int tier) => switch (tier) {
+    <= 0 => pinLockoutDuration,
+    1 => const Duration(minutes: 5),
+    2 => const Duration(minutes: 15),
+    _ => const Duration(minutes: 60),
+  };
 
   int get pinFailCount =>
       int.tryParse(_account.get('pinFailCount') ?? '') ?? 0;
@@ -316,82 +367,163 @@ class OfflineStore {
     return left.isNegative ? null : left;
   }
 
-  Future<void> clearPinFailures() async {
+  Future<void> clearPinFailures({bool resetStrikeTier = false}) async {
     await _account.delete('pinFailCount');
     await _account.delete('pinLockedUntil');
+    if (resetStrikeTier) {
+      await _account.delete('pinStrikeTier');
+    }
   }
 
-  /// Verifies PIN with lockout. Returns:
-  /// - `ok` on success
+  /// Verifies PIN with persisted exponential-backoff lockout. Returns:
+  /// - `ok` on success (transparently upgrades legacy SHA-256 hash to PBKDF2)
   /// - `wrong` on bad PIN (increments fail count)
   /// - `locked` when still in lockout window
   Future<String> tryPin(String pin) async {
     if (isPinLocked) return 'locked';
-    // Clear expired lockout.
+    // Clear expired attempt window while preserving escalation tier until a valid PIN is entered.
     if (pinLockedUntil != null && !isPinLocked) {
       await clearPinFailures();
     }
-    if (verifyPin(pin)) {
-      await clearPinFailures();
+    final check = verifySecretWithLegacySupport(
+      secret: pin,
+      storedHash: _account.get('pinHash'),
+      legacySalt: _account.get('pinSalt'),
+    );
+    if (check.matched) {
+      if (check.needsUpgrade) {
+        await _account.put('pinHash', hashSecretPbkdf2(pin));
+        await _account.delete('pinSalt');
+      }
+      await clearPinFailures(resetStrikeTier: true);
       return 'ok';
     }
     final fails = pinFailCount + 1;
     await _account.put('pinFailCount', '$fails');
     if (fails >= pinMaxAttempts) {
-      final until = DateTime.now().add(pinLockoutDuration);
+      final tier = int.tryParse(_account.get('pinStrikeTier') ?? '0') ?? 0;
+      final until = DateTime.now().add(_backoffDurationForTier(tier));
       await _account.put('pinLockedUntil', until.toIso8601String());
+      await _account.put('pinStrikeTier', '${tier + 1}');
     }
     return isPinLocked ? 'locked' : 'wrong';
   }
 
-  String _hashPin(String pin) {
-    final salt = _account.get('pinSalt') ?? '';
-    return sha256.convert(utf8.encode('$salt:$pin')).toString();
-  }
-
   // ----- parent account (local; a Firebase-backed AuthService swaps in later) -
 
-  /// A local parent account is an alternative to the PIN: families who create
-  /// one are never asked for a PIN. Single-device model for now — the password
-  /// is salted-SHA-256 hashed (same caveat as the PIN; argon2id server-side).
+  /// Minimum password length enforced across account creation, change, and recovery.
+  static const int passwordMinLength = 8;
+
+  /// Max wrong password attempts before exponential backoff lockout.
+  static const int passwordMaxAttempts = 5;
+
   bool get hasAccount => _account.get('accountEmail') != null;
 
   String? get accountEmail => _account.get('accountEmail');
 
-  /// Whether the account's password actually lives on this device. A restored
-  /// backup carries [accountEmail] but never the hash (see
-  /// [_backupExcludedKeys]), so "has an account" and "can be signed in to" are
-  /// not the same question.
+  /// Whether the account's password actually lives on this device.
   bool get hasAccountPassword => _account.get('accountHash') != null;
 
-  /// Whether a parent session is active **in this run**.
-  ///
-  /// Deliberately in memory and never persisted: the family's email is
-  /// remembered so they don't retype it, but the password or PIN is asked for
-  /// on every launch. Restarting the app always lands on `/login`.
   bool get isLoggedIn => _sessionActive;
 
   bool _sessionActive = false;
 
+  int get passwordFailCount =>
+      int.tryParse(_account.get('pwFailCount') ?? '') ?? 0;
+
+  DateTime? get passwordLockedUntil {
+    final raw = _account.get('pwLockedUntil');
+    if (raw == null) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  bool get isPasswordLocked {
+    final until = passwordLockedUntil;
+    if (until == null) return false;
+    return until.isAfter(DateTime.now());
+  }
+
+  Duration? get passwordLockRemaining {
+    final until = passwordLockedUntil;
+    if (until == null) return null;
+    final left = until.difference(DateTime.now());
+    return left.isNegative ? null : left;
+  }
+
+  Future<void> clearPasswordFailures({bool resetStrikeTier = false}) async {
+    await _account.delete('pwFailCount');
+    await _account.delete('pwLockedUntil');
+    if (resetStrikeTier) {
+      await _account.delete('pwStrikeTier');
+    }
+  }
+
   Future<void> createAccount(String email, String password) async {
+    if (password.length < passwordMinLength) {
+      throw const StoreError(StoreErrorCode.passwordTooShort);
+    }
     await _account.put('accountEmail', email.trim().toLowerCase());
-    await _account.put('accountSalt', _uuid.v4());
-    await _account.put('accountHash', _hashAccount(password));
+    await _account.put('accountHash', hashSecretPbkdf2(password));
+    if (_account.containsKey('accountSalt')) {
+      await _account.delete('accountSalt');
+    }
+    await clearPasswordFailures(resetStrikeTier: true);
     _sessionActive = true;
   }
 
   bool verifyAccount(String password) =>
-      hasAccount && _hashAccount(password) == _account.get('accountHash');
+      hasAccount &&
+      hasAccountPassword &&
+      !isPasswordLocked &&
+      verifySecretWithLegacySupport(
+        secret: password,
+        storedHash: _account.get('accountHash'),
+        legacySalt: _account.get('accountSalt'),
+      ).matched;
+
+  /// Verifies the local account password with persisted exponential-backoff
+  /// brute-force protection (`ok` | `wrong` | `locked`).
+  Future<String> tryAccountPassword(String password) async {
+    if (!hasAccount || !hasAccountPassword) return 'wrong';
+    if (isPasswordLocked) return 'locked';
+    if (passwordLockedUntil != null && !isPasswordLocked) {
+      await clearPasswordFailures();
+    }
+    final check = verifySecretWithLegacySupport(
+      secret: password,
+      storedHash: _account.get('accountHash'),
+      legacySalt: _account.get('accountSalt'),
+    );
+    if (check.matched) {
+      if (check.needsUpgrade) {
+        await _account.put('accountHash', hashSecretPbkdf2(password));
+        await _account.delete('accountSalt');
+      }
+      await clearPasswordFailures(resetStrikeTier: true);
+      return 'ok';
+    }
+    final fails = passwordFailCount + 1;
+    await _account.put('pwFailCount', '$fails');
+    if (fails >= passwordMaxAttempts) {
+      final tier = int.tryParse(_account.get('pwStrikeTier') ?? '0') ?? 0;
+      final until = DateTime.now().add(_backoffDurationForTier(tier));
+      await _account.put('pwLockedUntil', until.toIso8601String());
+      await _account.put('pwStrikeTier', '${tier + 1}');
+    }
+    return isPasswordLocked ? 'locked' : 'wrong';
+  }
 
   /// Starts a session when [email]/[password] match the local account.
   Future<bool> signIn(String email, String password) async {
-    if (email.trim().toLowerCase() != (accountEmail ?? '').toLowerCase()) {
+    if (isPasswordLocked) return false;
+    final expectedEmail = (accountEmail ?? '').toLowerCase();
+    if (expectedEmail.isEmpty ||
+        !constantTimeStringEqual(email.trim().toLowerCase(), expectedEmail)) {
       return false;
     }
-    if (!verifyAccount(password)) return false;
+    final outcome = await tryAccountPassword(password);
+    if (outcome != 'ok') return false;
     _sessionActive = true;
-    // Drop the flag written by builds that did persist the session, so an
-    // upgrade can't leave a stale "logged in" behind in the box.
     if (_account.containsKey('loggedIn')) await _account.delete('loggedIn');
     return true;
   }
@@ -404,10 +536,6 @@ class OfflineStore {
   /// Erases the account and **everything** attached to it on this device:
   /// credentials, children, consent, progress, rewards and the pending sync
   /// queue. The family is left at first run.
-  ///
-  /// The chosen language survives — it is a UI preference, not something the
-  /// family told us about themselves, and losing it would drop a Swahili
-  /// household back into English onboarding.
   Future<void> deleteAccountAndAllData() async {
     final locale = localeCode;
     await _progress.clear();
@@ -416,61 +544,69 @@ class OfflineStore {
     await _account.clear();
     _sessionActive = false;
     if (locale != null) await _account.put('localeCode', locale);
-    // A fresh identity, so the deleted family's device id cannot be tied to
-    // whoever sets the app up next.
     await _account.put('deviceId', _uuid.v4());
   }
 
-  String _hashAccount(String password) {
-    final salt = _account.get('accountSalt') ?? '';
-    return sha256.convert(utf8.encode('$salt:$password')).toString();
-  }
-
-  /// Deliberate password change by a grown-up who knows the current one —
-  /// distinct from [completePasswordReset], which is the forgotten-it path and
-  /// costs an emailed code. Returns false when [currentPassword] is wrong.
+  /// Deliberate password change by a grown-up who knows the current one.
   Future<bool> changeAccountPassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    if (!verifyAccount(currentPassword)) return false;
-    if (newPassword.length < 6) {
+    if (await tryAccountPassword(currentPassword) != 'ok') return false;
+    if (newPassword.length < passwordMinLength) {
       throw const StoreError(StoreErrorCode.passwordTooShort);
     }
-    // Salt first: _hashAccount reads the stored salt, so rotating it after
-    // hashing would leave a hash nobody can reproduce.
-    await _account.put('accountSalt', _uuid.v4());
-    await _account.put('accountHash', _hashAccount(newPassword));
+    await _account.put('accountHash', hashSecretPbkdf2(newPassword));
+    await _account.delete('accountSalt');
     return true;
   }
 
-  /// Deliberate PIN change. Returns false when [currentPin] is wrong; throws
-  /// if [newPin] is not 4 digits.
+  /// Deliberate PIN change enforcing active PIN lockout counters.
   Future<bool> changePin({
     required String currentPin,
     required String newPin,
   }) async {
-    if (!verifyPin(currentPin)) return false;
+    if (await tryPin(currentPin) != 'ok') return false;
     await resetPin(newPin);
     return true;
   }
 
-  /// Password reset codes expire after 1 hour.
+  /// Password reset codes expire after 1 hour; requests are rate-limited to 3
+  /// per 15-minute window to prevent code-cycling abuse.
   static const Duration passwordResetTtl = Duration(hours: 1);
+  static const Duration passwordResetRateWindow = Duration(minutes: 15);
+  static const int passwordResetMaxRequestsPerWindow = 3;
 
-  /// Begins a local password reset: stores a hashed one-time code and returns
-  /// the plain code for the reset email body. Throws if email is unknown.
+  /// Begins a local password reset: stores a PBKDF2-hashed one-time code and
+  /// returns the plain code for the reset handoff. Throws if email is unknown
+  /// or the request rate limit has been exceeded.
   Future<String> beginPasswordReset(String email) async {
     final registered = (accountEmail ?? '').toLowerCase();
-    if (!hasAccount || email.trim().toLowerCase() != registered) {
+    if (!hasAccount ||
+        registered.isEmpty ||
+        !constantTimeStringEqual(email.trim().toLowerCase(), registered)) {
       throw const StoreError(StoreErrorCode.noAccountForEmail);
     }
+    final nowUtc = DateTime.now().toUtc();
+    final windowEndRaw = _account.get('pwResetReqWindow');
+    final windowEnd = windowEndRaw == null ? null : DateTime.tryParse(windowEndRaw);
+    var reqCount = int.tryParse(_account.get('pwResetReqCount') ?? '0') ?? 0;
+    if (windowEnd == null || nowUtc.isAfter(windowEnd)) {
+      reqCount = 0;
+      await _account.put(
+        'pwResetReqWindow',
+        nowUtc.add(passwordResetRateWindow).toIso8601String(),
+      );
+    }
+    if (reqCount >= passwordResetMaxRequestsPerWindow) {
+      throw const StoreError(StoreErrorCode.invalidResetRequest);
+    }
+    await _account.put('pwResetReqCount', '${reqCount + 1}');
+
     final code = _sixDigitCode();
-    final salt = _uuid.v4();
-    final hash = sha256.convert(utf8.encode('$salt:$code')).toString();
-    final exp =
-        DateTime.now().toUtc().add(passwordResetTtl).toIso8601String();
-    await _account.put('pwResetSalt', salt);
+    final hash = hashSecretPbkdf2(code);
+    final exp = nowUtc.add(passwordResetTtl).toIso8601String();
+    await _account.delete('pwResetSalt');
     await _account.put('pwResetHash', hash);
     await _account.put('pwResetExp', exp);
     await _account.put('pwResetEmail', registered);
@@ -484,15 +620,17 @@ class OfflineStore {
     required String code,
     required String newPassword,
   }) async {
-    if (newPassword.length < 6) {
+    if (newPassword.length < passwordMinLength) {
       throw const StoreError(StoreErrorCode.passwordTooShort);
     }
     final registered = (accountEmail ?? '').toLowerCase();
     final target = email.trim().toLowerCase();
-    if (!hasAccount || target != registered) {
+    if (!hasAccount ||
+        registered.isEmpty ||
+        !constantTimeStringEqual(target, registered)) {
       throw const StoreError(StoreErrorCode.invalidResetRequest);
     }
-    if ((_account.get('pwResetEmail') ?? '') != registered) {
+    if (!constantTimeStringEqual(_account.get('pwResetEmail') ?? '', registered)) {
       throw const StoreError(StoreErrorCode.invalidResetCode);
     }
     final expRaw = _account.get('pwResetExp');
@@ -501,15 +639,19 @@ class OfflineStore {
       await _clearPasswordReset();
       throw const StoreError(StoreErrorCode.resetCodeExpired);
     }
-    final salt = _account.get('pwResetSalt') ?? '';
     final expected = _account.get('pwResetHash');
+    final legacySalt = _account.get('pwResetSalt');
     final fails = int.tryParse(_account.get('pwResetFails') ?? '0') ?? 0;
     if (fails >= 5) {
       await _clearPasswordReset();
       throw const StoreError(StoreErrorCode.invalidResetCode);
     }
-    final got = sha256.convert(utf8.encode('$salt:$code')).toString();
-    if (expected == null || got != expected) {
+    final check = verifySecretWithLegacySupport(
+      secret: code,
+      storedHash: expected,
+      legacySalt: legacySalt,
+    );
+    if (!check.matched) {
       final nextFails = fails + 1;
       if (nextFails >= 5) {
         await _clearPasswordReset();
@@ -518,17 +660,22 @@ class OfflineStore {
       }
       throw const StoreError(StoreErrorCode.invalidResetCode);
     }
-    await _account.put('accountSalt', _uuid.v4());
-    await _account.put('accountHash', _hashAccount(newPassword));
-    await _clearPasswordReset();
+    await _account.put('accountHash', hashSecretPbkdf2(newPassword));
+    await _account.delete('accountSalt');
+    await clearPasswordFailures(resetStrikeTier: true);
+    await _clearPasswordReset(clearRateLimit: true);
   }
 
-  Future<void> _clearPasswordReset() async {
+  Future<void> _clearPasswordReset({bool clearRateLimit = false}) async {
     await _account.delete('pwResetSalt');
     await _account.delete('pwResetHash');
     await _account.delete('pwResetExp');
     await _account.delete('pwResetEmail');
     await _account.delete('pwResetFails');
+    if (clearRateLimit) {
+      await _account.delete('pwResetReqCount');
+      await _account.delete('pwResetReqWindow');
+    }
   }
 
   String _sixDigitCode() {
@@ -551,7 +698,7 @@ class OfflineStore {
     required String password,
     required String newPin,
   }) async {
-    if (!verifyAccount(password)) {
+    if (await tryAccountPassword(password) != 'ok') {
       throw const StoreError(StoreErrorCode.wrongPassword);
     }
     await resetPin(newPin);

@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../offline/offline_store.dart';
+import '../security/crypto_utils.dart';
 
 /// Offline-first sync helper for Classroom Mode (class code + focus subject)
 /// and Creative / Habitat state (Savanna Habitat items + Creative Sandbox gallery).
@@ -23,6 +27,9 @@ class ClassroomSyncService {
     }
   }
 
+  bool get _cloudAllowed => _store.consent.coreData && _firebaseReady;
+
+  static final RegExp _safeDocIdRe = RegExp(r'^[A-Za-z0-9._-]{1,64}$');
   /// Pushes the teacher's active [classCode] and [focusSubject] locally to the
   /// sync queue and best-effort to `classrooms/{classCode}`.
   Future<void> pushClassroomFocus({
@@ -31,26 +38,29 @@ class ClassroomSyncService {
   }) async {
     final normalized = classCode.trim().toUpperCase();
     final safeFocus = focusSubject.trim();
-    if (normalized.length < 4 || normalized.length > 12 || safeFocus.isEmpty) {
+    if (!RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(normalized) || safeFocus.isEmpty) {
       return;
     }
     final cappedFocus =
         safeFocus.length > 64 ? safeFocus.substring(0, 64) : safeFocus;
 
-    if (_firebaseReady) {
+    if (_cloudAllowed) {
       try {
         final user = FirebaseAuth.instance.currentUser;
         if (user != null && !user.isAnonymous) {
-          await FirebaseFirestore.instance
-              .collection('classrooms')
-              .doc(normalized)
-              .set({
-            'classCode': normalized,
-            'focusSubject': cappedFocus,
-            'ownerUid': user.uid,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-          return;
+          final roomRef =
+              FirebaseFirestore.instance.collection('classrooms').doc(normalized);
+          final existing = await roomRef.get();
+          final existingOwner = existing.data()?['ownerUid'] as String?;
+          if (existingOwner == null || existingOwner == user.uid) {
+            await roomRef.set({
+              'classCode': normalized,
+              'focusSubject': cappedFocus,
+              'ownerUid': user.uid,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+            return;
+          }
         }
       } catch (_) {
         // Fall through to durable offline sync queue.
@@ -94,11 +104,11 @@ class ClassroomSyncService {
     List<Map<String, dynamic>>? galleryItems,
   }) async {
     final pid = profileId.trim();
-    if (pid.isEmpty) return;
+    if (pid.isEmpty || pid.contains('/') || !_safeDocIdRe.hasMatch(pid)) return;
     final cappedHabitat = habitatItems?.take(60).toList();
     final cappedGallery = galleryItems?.take(40).toList();
 
-    if (_firebaseReady) {
+    if (_cloudAllowed) {
       try {
         final uid = FirebaseAuth.instance.currentUser?.uid;
         if (uid != null) {
@@ -138,18 +148,21 @@ class ClassroomSyncService {
   }) async {
     final normalized = classCode.trim().toUpperCase();
     final sid = studentId.trim();
-    final rawName = nickname.trim();
-    if (normalized.length < 4 ||
-        normalized.length > 12 ||
+    final safeName = sanitizeChildNickname(nickname);
+    if (!RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(normalized) ||
         sid.isEmpty ||
-        rawName.isEmpty) {
+        safeName.isEmpty) {
       return;
     }
-    final safeName =
-        rawName.length > 30 ? rawName.substring(0, 30) : rawName;
-    final safeCount = completedCount < 0 ? 0 : completedCount;
+    // Derive a classroom-scoped pseudonymized student token so raw local child
+    // profile UUIDs are never exposed across families on shared classroom rosters.
+    final rosterKey = sha256
+        .convert(utf8.encode('$normalized:$sid'))
+        .toString()
+        .substring(0, 24);
+    final safeCount = completedCount.clamp(0, 100000);
 
-    if (_firebaseReady) {
+    if (_cloudAllowed) {
       try {
         final uid = FirebaseAuth.instance.currentUser?.uid;
         if (uid != null) {
@@ -157,9 +170,9 @@ class ClassroomSyncService {
               .collection('classrooms')
               .doc(normalized)
               .collection('roster')
-              .doc(sid)
+              .doc(rosterKey)
               .set({
-            'studentId': sid,
+            'studentId': rosterKey,
             'nickname': safeName,
             'completedCount': safeCount,
             'accountUid': uid,
@@ -174,7 +187,7 @@ class ClassroomSyncService {
 
     await _store.enqueueCustomSync('classroom_roster_checkin', {
       'classCode': normalized,
-      'studentId': sid,
+      'studentId': rosterKey,
       'nickname': safeName,
       'completedCount': safeCount,
     });

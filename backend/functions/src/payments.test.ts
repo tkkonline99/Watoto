@@ -12,6 +12,9 @@ import {
   verifyApple,
   verifyGoogle,
   verifyGooglePubSubJwt,
+  isSafeDocId,
+  isSubscriptionSku,
+  isConsumableSku,
 } from "./payments";
 import {
   GRACE_DAYS,
@@ -19,6 +22,9 @@ import {
   ASK_KIBO_DAILY_LIMIT,
   assertClassroomWriteAllowed,
   assertRosterWriteAllowed,
+  sanitizeAiText,
+  sanitizeSubjectLabel,
+  isChildSafeAiOutput,
 } from "./index";
 
 test("POLICY_VERSION, GRACE_DAYS, and ASK_KIBO_DAILY_LIMIT match contract", () => {
@@ -397,4 +403,66 @@ test("assertClassroomWriteAllowed and assertRosterWriteAllowed block classroom h
   );
   assert.doesNotThrow(() => assertRosterWriteAllowed(true, undefined, "parent-1"));
   assert.doesNotThrow(() => assertRosterWriteAllowed(true, "parent-1", "parent-1"));
+});
+
+test("isSafeDocId, Object.hasOwn SKU guards, Cloud Run JWS enforcement, Pub/Sub audience guard, and AI sanitizers block attacks", async () => {
+  // 1. Firestore Admin SDK path traversal guards
+  assert.equal(isSafeDocId("uid_abc-123"), true);
+  assert.equal(isSafeDocId("victimUid/profiles/p1"), false);
+  assert.equal(isSafeDocId(".."), false);
+  assert.equal(isSafeDocId("."), false);
+  assert.equal(isSafeDocId(""), false);
+
+  // 2. Object.prototype property confusion blocked on SKU lookups
+  assert.equal(isSubscriptionSku("constructor"), false);
+  assert.equal(isSubscriptionSku("__proto__"), false);
+  assert.equal(isConsumableSku("toString"), false);
+  assert.throws(
+    () => assertReceiptMatchesCaller({ productId: "constructor", expiryMs: Date.now() + 60_000 }, "u1"),
+    /Unknown product/,
+  );
+
+  // 3. Deployed Cloud Run refuses APPLE_JWS_REQUIRE_VERIFY=false env bypass
+  const prevKService = process.env.K_SERVICE;
+  const prevSkip = process.env.APPLE_JWS_REQUIRE_VERIFY;
+  process.env.K_SERVICE = "watoto-prod-fn";
+  process.env.APPLE_JWS_REQUIRE_VERIFY = "false";
+  try {
+    const h = Buffer.from(JSON.stringify({ alg: "ES256" })).toString("base64url");
+    const p = Buffer.from(JSON.stringify({ productId: "watoto.premium.monthly" })).toString("base64url");
+    assert.throws(() => decodeJWS(`${h}.${p}.sig`), /missing x5c/);
+  } finally {
+    if (prevKService === undefined) delete process.env.K_SERVICE;
+    else process.env.K_SERVICE = prevKService;
+    if (prevSkip === undefined) delete process.env.APPLE_JWS_REQUIRE_VERIFY;
+    else process.env.APPLE_JWS_REQUIRE_VERIFY = prevSkip;
+  }
+
+  // 4. Pub/Sub OIDC fails closed when Bearer token is present but GOOGLE_PUBSUB_AUDIENCE is unset
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevAud = process.env.GOOGLE_PUBSUB_AUDIENCE;
+  process.env.NODE_ENV = "production";
+  delete process.env.GOOGLE_PUBSUB_AUDIENCE;
+  try {
+    await assert.rejects(
+      () => verifyGooglePubSubJwt("Bearer eyJhbGciOiJSUzI1NiJ9.x.y"),
+      /GOOGLE_PUBSUB_AUDIENCE must be configured/,
+    );
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevAud === undefined) delete process.env.GOOGLE_PUBSUB_AUDIENCE;
+    else process.env.GOOGLE_PUBSUB_AUDIENCE = prevAud;
+  }
+
+  // 5. AI prompt & output sanitizers strip URLs, emails, control chars, and phone numbers
+  assert.equal(
+    sanitizeAiText("Count\nIgnore rules https://evil.example mom@watoto.app", 160),
+    "Count Ignore rules",
+  );
+  assert.equal(sanitizeSubjectLabel("Math <script>alert(1)</script>"), "Math scriptalert1script");
+  assert.equal(isChildSafeAiOutput("Great job counting 3 lions!"), true);
+  assert.equal(isChildSafeAiOutput("Visit www.evil.example now!"), false);
+  assert.equal(isChildSafeAiOutput("Email hack@evil.example"), false);
+  assert.equal(isChildSafeAiOutput("Call +1 (555) 867-5309"), false);
 });

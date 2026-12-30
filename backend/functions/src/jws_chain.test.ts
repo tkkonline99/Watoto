@@ -99,3 +99,14 @@ test("a tampered payload fails the signature check", () => {
     delete process.env.APPLE_ROOT_CA_SHA256;
   }
 });
+
+test("a CA certificate cannot pose as the JWS leaf certificate", () => {
+  process.env.APPLE_ROOT_CA_SHA256 = chain.rootFp;
+  try {
+    // [int (CA:TRUE), root (CA:TRUE)] is cryptographically linked to rootFp,
+    // but index 0 is a CA certificate rather than an end-entity leaf.
+    assert.throws(() => verifyX5cChain([chain.x5c[1], chain.x5c[2]]), /leaf certificate must not be a CA/);
+  } finally {
+    delete process.env.APPLE_ROOT_CA_SHA256;
+  }
+});

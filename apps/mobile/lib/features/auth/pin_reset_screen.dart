@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/analytics/analytics.dart';
 import '../../core/l10n/store_error_text.dart';
+import '../../core/offline/hive_key_manager.dart';
 import '../../core/offline/offline_providers.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -31,7 +34,14 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(HiveKeyManager.setSecureScreen(true));
+  }
+
+  @override
   void dispose() {
+    unawaited(HiveKeyManager.setSecureScreen(false));
     _password.dispose();
     _pin.dispose();
     _confirm.dispose();
@@ -57,18 +67,20 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
       _busy = true;
       _error = null;
     });
+    final requirePassword = store.hasAccount && store.hasAccountPassword;
     try {
-      if (store.hasAccount) {
+      if (requirePassword) {
         await store.resetPinWithPassword(
           password: _password.text,
           newPin: pin,
         );
       } else {
-        // PIN-only: physical device + adult gate is the recovery path.
+        // PIN-only (or freshly restored backup with no local password hash):
+        // physical device + adult gate is the recovery path.
         await store.resetPin(pin);
       }
       ref.read(analyticsProvider).log(AnalyticsEvents.pinReset, {
-        'viaPassword': store.hasAccount,
+        'viaPassword': requirePassword,
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -96,7 +108,8 @@ class _PinResetScreenState extends ConsumerState<PinResetScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final hasAccount = ref.watch(offlineStoreProvider).hasAccount;
+    final store = ref.watch(offlineStoreProvider);
+    final hasAccount = store.hasAccount && store.hasAccountPassword;
 
     return SavannaScaffold(
       topRight: IconButton(

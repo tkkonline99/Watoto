@@ -62,6 +62,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   void _leave() {
     final back = returnTo(context);
     if (back != null) {
+      if (!isAdultGuardedLocation(back)) {
+        ref.read(sessionProvider.notifier).lockParent();
+      }
       context.go(back);
     } else if (context.canPop()) {
       context.pop(true);
@@ -106,7 +109,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             if (context.canPop()) {
               context.pop(false);
             } else {
-              context.go(returnTo(context) ?? '/parent');
+              final target = returnTo(context) ?? '/parent';
+              if (!isAdultGuardedLocation(target)) {
+                ref.read(sessionProvider.notifier).lockParent();
+              }
+              context.go(target);
             }
           },
         ),

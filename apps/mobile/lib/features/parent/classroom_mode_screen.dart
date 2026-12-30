@@ -45,7 +45,7 @@ class _ClassroomModeScreenState extends ConsumerState<ClassroomModeScreen> {
   static String _randomClassCode() {
     final rng = math.Random.secure();
     final suffix = List.generate(
-      5,
+      8,
       (_) => _codeChars[rng.nextInt(_codeChars.length)],
     ).join();
     return 'W$suffix';

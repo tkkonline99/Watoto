@@ -1,11 +1,5 @@
 /// Carries "where the grown-up was actually headed" through the PIN, account
 /// and paywall gates.
-///
-/// Without it every unlock ends on the Parent Zone dashboard: a child taps a
-/// locked activity, the parent enters the PIN, and the app forgets the
-/// activity entirely — the family has to navigate back to it by hand. Gates
-/// append `?from=<intended location>` and hand control back there once the
-/// unlock succeeds.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -44,15 +38,40 @@ String? _clean(String? raw) {
   return _isSafe(raw) ? raw : null;
 }
 
-/// Only in-app locations, and never a gate itself — returning to a gate after
-/// passing it would bounce the family straight back into the gate.
-///
-/// `/account` is deliberately *not* excluded any more: it used to be the login
-/// screen, and is now an ordinary destination sitting behind the gate, so a
-/// grown-up who was sent to unlock on their way there must land on it.
-bool _isSafe(String location) =>
-    location.startsWith('/') &&
-    !location.startsWith('//') &&
-    !location.startsWith('/parent/unlock') &&
-    !location.startsWith('/login') &&
-    !location.startsWith('/onboarding');
+/// True when [location] targets an adult-only route guarded by the Parent Zone
+/// PIN/password gate. Returning to any non-adult route locks the Parent Zone
+/// automatically so handing the tablet back to the child never leaks privileges.
+bool isAdultGuardedLocation(String location) {
+  final path = Uri.tryParse(location)?.path ?? location;
+  return path.startsWith('/parent') ||
+      path == '/paywall' ||
+      path == '/credits' ||
+      path == '/classroom' ||
+      path == '/profiles/add' ||
+      path.startsWith('/account');
+}
+
+/// Strict in-app relative path validation: blocks external schemes, authorities,
+/// backslash host-confusion (`/\evil.example`), control characters, and gate/recovery loops.
+bool _isSafe(String location) {
+  if (location.length > 512) return false;
+  if (!location.startsWith('/') || location.startsWith('//')) return false;
+  if (location.contains('\\') || RegExp(r'[\x00-\x1F\x7F]').hasMatch(location)) {
+    return false;
+  }
+  final uri = Uri.tryParse(location);
+  if (uri == null || uri.hasScheme || uri.hasAuthority || uri.host.isNotEmpty) {
+    return false;
+  }
+  final path = uri.path;
+  if (!path.startsWith('/')) return false;
+  if (path.startsWith('/parent/unlock') ||
+      path.startsWith('/login') ||
+      path.startsWith('/onboarding') ||
+      path.startsWith('/pin-reset') ||
+      path.startsWith('/password-reset') ||
+      path == '/welcome') {
+    return false;
+  }
+  return true;
+}

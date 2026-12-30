@@ -20,10 +20,12 @@ workflows:
       vars:
         APP_STORE_CONNECT_API_KEY: "[managed via Codemagic integration]"
     scripts:
-      - name: Cloud Functions, Firestore rules & content checks
+      - name: Cloud Functions, NestJS API, Firestore rules & content checks
         script: |
+          set -euo pipefail
           (cd backend/functions && npm ci && npx tsc --noEmit && npm test)
-          npm i -g firebase-tools
+          (cd apps/api && npm ci && npx prisma generate && npm test)
+          npm i -g firebase-tools@13.31.1
           (cd backend/tests && npm ci)
           (cd backend && firebase emulators:exec --only firestore "node --test tests/")
           (cd content && python3 validate_content.py --strict-visuals && python3 check_i18n.py)
@@ -31,6 +33,7 @@ workflows:
           node content/worklist.js --check
       - name: Flutter analyze, test & build (Android + iOS + Web)
         script: |
+          set -euo pipefail
           cd apps/mobile
           python3 tool/check_layer_deps.py
           flutter pub get
@@ -43,9 +46,12 @@ workflows:
           cp ../../docs/site/privacy.html ../../docs/site/terms.html ../../docs/site/support.html build/web/
       - name: Deploy web & Firestore rules to Firebase
         script: |
-          echo "$FIREBASE_SERVICE_ACCOUNT" > "$CM_BUILD_DIR/firebase-sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$CM_BUILD_DIR/firebase-sa.json"
-          npm i -g firebase-tools
+          set -euo pipefail
+          SA_FILE="$CM_BUILD_DIR/firebase-sa.json"
+          trap 'rm -f "$SA_FILE"' EXIT
+          (umask 077 && printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$SA_FILE")
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          npm i -g firebase-tools@13.31.1
           firebase deploy --only hosting,firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --config backend/firebase.json --non-interactive
     artifacts:
       - apps/mobile/build/**/outputs/bundle/**/*.aab

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/offline/offline_providers.dart';
+import '../../core/security/crypto_utils.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../router/return_to.dart';
 import 'auth_widgets.dart';
@@ -42,8 +43,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    final rawEmail = ref.read(offlineStoreProvider).accountEmail ?? '';
+    // Mask the local-part on the pre-login screen so a literate child holding
+    // the tablet cannot read the parent's email address and feed it to
+    // `/password-reset`.
     _email = TextEditingController(
-      text: ref.read(offlineStoreProvider).accountEmail ?? '',
+      text: rawEmail.isEmpty ? '' : maskEmailForDisplay(rawEmail),
     );
   }
 
@@ -63,7 +68,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _passwordLogin() async {
     final l10n = AppLocalizations.of(context);
-    final email = ref.read(offlineStoreProvider).accountEmail ?? '';
+    final store = ref.read(offlineStoreProvider);
+    if (store.isPasswordLocked) {
+      final secs = (store.passwordLockRemaining?.inSeconds ?? 1).clamp(1, 3600);
+      setState(() => _error = l10n.pinLockedFor(secs));
+      return;
+    }
+    final email = store.accountEmail ?? '';
     setState(() {
       _error = null;
       _busy = true;
@@ -74,7 +85,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
     if (!mounted) return;
     setState(() => _busy = false);
-    if (!ok) return setState(() => _error = l10n.wrongPassword);
+    if (!ok) {
+      if (store.isPasswordLocked) {
+        final secs = (store.passwordLockRemaining?.inSeconds ?? 1).clamp(1, 3600);
+        return setState(() => _error = l10n.pinLockedFor(secs));
+      }
+      return setState(() => _error = l10n.wrongPassword);
+    }
     _enter();
   }
 

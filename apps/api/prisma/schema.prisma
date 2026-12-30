@@ -90,7 +90,7 @@ model ChildProfile {
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
-  parent       User             @relation(fields: [parentId], references: [id])
+  parent       User             @relation(fields: [parentId], references: [id], onDelete: Cascade)
   progress     LessonProgress[]
   quizAttempts QuizAttempt[]
   storyReads   StoryRead[]
@@ -170,7 +170,7 @@ model LessonProgress {
   clientUpdatedAt DateTime       @map("client_updated_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  child ChildProfile @relation(fields: [childId], references: [id])
+  child ChildProfile @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   @@unique([childId, lessonId])
   @@index([childId, status])
@@ -216,7 +216,7 @@ model QuizAttempt {
   attemptedAt DateTime @map("attempted_at")
   clientOpId  String   @unique @map("client_op_id") @db.Uuid
 
-  child ChildProfile @relation(fields: [childId], references: [id])
+  child ChildProfile @relation(fields: [childId], references: [id], onDelete: Cascade)
   quiz  Quiz         @relation(fields: [quizId], references: [id])
 
   @@index([childId, attemptedAt(sort: Desc)])
@@ -230,7 +230,7 @@ model StoryRead {
   readAt     DateTime @map("read_at")
   clientOpId String   @unique @map("client_op_id") @db.Uuid
 
-  child ChildProfile @relation(fields: [childId], references: [id])
+  child ChildProfile @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   @@index([childId, readAt(sort: Desc)])
   @@map("story_reads")
@@ -244,6 +244,7 @@ model SyncOp {
   deviceId   String   @map("device_id")
   appliedAt  DateTime @default(now()) @map("applied_at")
 
+  @@index([childId])
   @@map("sync_ops")
 }
 

@@ -47,7 +47,12 @@ class AccountScreen extends ConsumerWidget {
     final pending = store.pendingOps.length;
 
     return AuthCard(
-      topRight: AuthCloseButton(onTap: () => context.go('/')),
+      topRight: AuthCloseButton(
+        onTap: () {
+          ref.read(sessionProvider.notifier).lockParent();
+          context.go('/');
+        },
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

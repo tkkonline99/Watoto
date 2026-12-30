@@ -62,6 +62,7 @@ We share data only with:
 
 - **Cloud infrastructure** (when cloud is enabled) — Firebase / Google Cloud under our configuration  
 - **App stores** — for distribution and (if you enable purchases later) billing  
+- **Optional cloud AI tutor processor** (only when cloud is enabled and the parent explicitly opts into *AI Learning Features*) — OpenAI API, receiving only PII-scrubbed educational topic context (never child names, emails, or identifiers, and not used to train models)  
 - **Law enforcement** when required by valid legal process  
 
 We do not sell personal information.

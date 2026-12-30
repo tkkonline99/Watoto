@@ -233,6 +233,7 @@ Future<({bool valid, DateTime? expiry})> verifyStoreReceiptHttp({
   required String productId,
   required String receipt,
   required String accountToken,
+  String? bearerToken,
   http.Client? client,
   String? verifyUrl,
 }) async {
@@ -243,13 +244,18 @@ Future<({bool valid, DateTime? expiry})> verifyStoreReceiptHttp({
         'WATOTO_VERIFY_PURCHASE_URL',
         defaultValue: 'http://localhost:3000/v1/billing/verify',
       );
-  if (kReleaseMode && !url.startsWith('https://')) {
-    throw StateError('Release builds require HTTPS for receipt verification.');
+  if (!kDebugMode && !url.startsWith('https://')) {
+    throw StateError('Non-debug builds require HTTPS for receipt verification.');
   }
+  final headers = <String, String>{
+    'content-type': 'application/json',
+    if (bearerToken != null && bearerToken.isNotEmpty)
+      'authorization': 'Bearer $bearerToken',
+  };
   final res = await httpClient
       .post(
         Uri.parse(url),
-        headers: const {'content-type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'platform': platform,
           'productId': productId,

@@ -43,7 +43,7 @@ class WatotoApi implements SyncApi {
   /// Nest `/auth/dev-token` is for local development only. Release and profile
   /// builds never call it — sync stays queued offline until a real token exists.
   static bool get _defaultAllowDevToken {
-    if (kReleaseMode) return false;
+    if (!kDebugMode) return false;
     return const bool.fromEnvironment(
       'ALLOW_NEST_DEV_TOKEN',
       defaultValue: true,
@@ -90,8 +90,8 @@ class WatotoApi implements SyncApi {
 
   @override
   Future<Map<String, String>> syncBatch(List<SyncOp> ops) async {
-    if (kReleaseMode && !baseUrl.startsWith('https://')) {
-      throw SyncApiException('HTTPS is required for cloud sync in release builds');
+    if (!kDebugMode && !baseUrl.startsWith('https://')) {
+      throw SyncApiException('HTTPS is required for cloud sync in non-debug builds');
     }
     Future<http.Response> send(String token) => _client
         .post(

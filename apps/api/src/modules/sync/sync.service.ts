@@ -2,6 +2,11 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { Prisma, ProgressStatus } from '@prisma/client';
 import { z } from 'zod';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import {
+  boundedClientDateSchema,
+  isBoundedSafeJsonRecord,
+  isBoundedSafeJsonValue,
+} from '../../common/security/json-guard';
 import type { WatotoClaims } from '../auth/token.service';
 import { ProgressService, isUuidString } from '../learning/progress.service';
 
@@ -10,15 +15,32 @@ export const syncOpSchema = z.object({
   // Relaxed to string so extended mobile ops (profile_delete, classroom_focus,
   // creative_state, classroom_roster_checkin) never 400-wedge the entire batch.
   opType: z.string().min(1).max(64),
-  payload: z.record(z.unknown()),
-  clientUpdatedAt: z.coerce.date(),
+  payload: z.record(z.unknown()).refine(
+    (val) => isBoundedSafeJsonRecord(val, { maxBytes: 16_384, maxDepth: 8, maxKeysPerObject: 64 }),
+    { message: 'Sync op payload exceeds size/depth bounds or contains unsafe keys' },
+  ),
+  clientUpdatedAt: boundedClientDateSchema,
 });
 
 export type SyncOpInput = z.infer<typeof syncOpSchema>;
 export type SyncOpResult = 'applied' | 'duplicate' | 'conflict_server_won' | 'rejected';
 
+const KNOWN_OP_TYPES = new Set([
+  'lesson_progress',
+  'quiz_attempt',
+  'story_read',
+  'profile_delete',
+  'creative_state',
+  'classroom_focus',
+  'classroom_roster_checkin',
+]);
+
 // Content ids are content-library slugs (e.g. s08.math.lesson.01), not UUIDs.
-const contentId = z.string().min(1).max(80);
+const contentId = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[A-Za-z0-9._-]+$/);
 
 const progressPayloadSchema = z.object({
   childId: z.string().uuid().optional(),
@@ -36,12 +58,11 @@ const quizPayloadSchema = z.object({
     .array(
       z.object({
         questionId: contentId,
-        selectedIndex: z.number().int().min(0),
+        selectedIndex: z.number().int().min(0).max(32),
       }),
     )
     .min(1)
     .max(50),
-  // scorePct/passed from the client are advisory only — server re-grades.
 });
 
 const storyPayloadSchema = z.object({
@@ -54,21 +75,27 @@ const profileDeletePayloadSchema = z.object({
 });
 
 const classroomFocusPayloadSchema = z.object({
-  classCode: z.string().min(4).max(12),
+  classCode: z.string().min(4).max(12).regex(/^[A-Za-z0-9]+$/),
   focusSubject: z.string().min(1).max(64),
 });
 
+const creativeItemSchema = z
+  .unknown()
+  .refine((v) => isBoundedSafeJsonValue(v, { maxBytes: 1_024, maxDepth: 5, maxKeysPerObject: 24 }), {
+    message: 'Creative item exceeds size/depth bounds',
+  });
+
 const creativeStatePayloadSchema = z.object({
   profileId: z.string().min(1).max(64),
-  habitatItems: z.array(z.unknown()).max(60).optional(),
-  galleryItems: z.array(z.unknown()).max(40).optional(),
+  habitatItems: z.array(creativeItemSchema).max(60).optional(),
+  galleryItems: z.array(creativeItemSchema).max(40).optional(),
 });
 
 const rosterCheckinPayloadSchema = z.object({
-  classCode: z.string().min(4).max(12),
-  studentId: z.string().min(1).max(64),
+  classCode: z.string().min(4).max(12).regex(/^[A-Za-z0-9]+$/),
+  studentId: z.string().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/),
   nickname: z.string().min(1).max(30),
-  completedCount: z.number().int().min(0).default(0),
+  completedCount: z.number().int().min(0).max(100_000).default(0),
 });
 
 @Injectable()
@@ -116,24 +143,75 @@ export class SyncService {
     }
   }
 
+  /**
+   * Validate opType, payload schema, and childId authorization BEFORE persisting
+   * to `sync_ops` so invalid or cross-tenant payloads cannot exhaust PostgreSQL
+   * storage or squat global `clientOpId` keys.
+   */
+  private async preflightAndAuthorize(
+    principal: WatotoClaims,
+    op: SyncOpInput,
+  ): Promise<{ authorizedChildId: string | null } | null> {
+    if (!KNOWN_OP_TYPES.has(op.opType)) return null;
+
+    switch (op.opType) {
+      case 'lesson_progress': {
+        if (!progressPayloadSchema.safeParse(op.payload).success) return null;
+        const childId = await this.resolveOpChildId(principal, op.payload.childId);
+        return childId ? { authorizedChildId: childId } : null;
+      }
+      case 'quiz_attempt': {
+        if (!quizPayloadSchema.safeParse(op.payload).success) return null;
+        const childId = await this.resolveOpChildId(principal, op.payload.childId);
+        return childId ? { authorizedChildId: childId } : null;
+      }
+      case 'story_read': {
+        if (!storyPayloadSchema.safeParse(op.payload).success) return null;
+        const childId = await this.resolveOpChildId(principal, op.payload.childId);
+        return childId ? { authorizedChildId: childId } : null;
+      }
+      case 'profile_delete': {
+        const parsed = profileDeletePayloadSchema.safeParse(op.payload);
+        if (!parsed.success) return null;
+        return { authorizedChildId: null };
+      }
+      case 'creative_state': {
+        const parsed = creativeStatePayloadSchema.safeParse(op.payload);
+        if (!parsed.success) return null;
+        const childId = await this.resolveOpChildId(principal, parsed.data.profileId);
+        return { authorizedChildId: childId };
+      }
+      case 'classroom_focus': {
+        return classroomFocusPayloadSchema.safeParse(op.payload).success
+          ? { authorizedChildId: null }
+          : null;
+      }
+      case 'classroom_roster_checkin': {
+        return rosterCheckinPayloadSchema.safeParse(op.payload).success
+          ? { authorizedChildId: null }
+          : null;
+      }
+      default:
+        return null;
+    }
+  }
+
   private async applyOneForPrincipal(
     principal: WatotoClaims,
     deviceId: string,
     op: SyncOpInput,
   ): Promise<SyncOpResult> {
-    const candidateChildId =
-      principal.role === 'child'
-        ? principal.childId ?? null
-        : typeof op.payload.childId === 'string' && isUuidString(op.payload.childId)
-          ? op.payload.childId
-          : null;
+    const preflight = await this.preflightAndAuthorize(principal, op);
+    if (!preflight) {
+      return 'rejected';
+    }
 
     try {
-      // Idempotency gate: the unique PK on client_op_id makes duplicates explicit.
+      // Idempotency gate: only reached for schema-valid, authorized ops.
       await this.prisma.syncOp.create({
         data: {
           clientOpId: op.clientOpId,
-          childId: candidateChildId,
+          childId: preflight.authorizedChildId,
           opType: op.opType,
           payload: op.payload as Prisma.InputJsonValue,
           deviceId,
@@ -141,6 +219,17 @@ export class SyncService {
       });
     } catch (e) {
       if ((e as { code?: string })?.code === 'P2002') {
+        const existing = await this.prisma.syncOp?.findUnique?.({
+          where: { clientOpId: op.clientOpId },
+          select: { childId: true },
+        });
+        if (
+          existing?.childId &&
+          preflight.authorizedChildId &&
+          existing.childId !== preflight.authorizedChildId
+        ) {
+          return 'rejected';
+        }
         return 'duplicate';
       }
       throw e;
@@ -148,33 +237,27 @@ export class SyncService {
 
     try {
       switch (op.opType) {
-        case 'lesson_progress': {
-          const childId = await this.resolveOpChildId(principal, op.payload.childId);
-          if (!childId) return 'rejected';
-          return await this.applyLessonProgress(childId, op);
-        }
-        case 'quiz_attempt': {
-          const childId = await this.resolveOpChildId(principal, op.payload.childId);
-          if (!childId) return 'rejected';
-          return await this.applyQuizAttempt(childId, op);
-        }
-        case 'story_read': {
-          const childId = await this.resolveOpChildId(principal, op.payload.childId);
-          if (!childId) return 'rejected';
-          return await this.applyStoryRead(childId, op);
-        }
+        case 'lesson_progress':
+          return await this.applyLessonProgress(preflight.authorizedChildId!, op);
+        case 'quiz_attempt':
+          return await this.applyQuizAttempt(preflight.authorizedChildId!, op);
+        case 'story_read':
+          return await this.applyStoryRead(preflight.authorizedChildId!, op);
         case 'profile_delete':
           return await this.applyProfileDelete(principal, op);
         case 'creative_state':
-          return await this.applyCreativeState(principal, op);
+          return await this.applyCreativeState(preflight.authorizedChildId, op);
         case 'classroom_focus':
-          return classroomFocusPayloadSchema.safeParse(op.payload).success ? 'applied' : 'rejected';
         case 'classroom_roster_checkin':
-          return rosterCheckinPayloadSchema.safeParse(op.payload).success ? 'applied' : 'rejected';
+          return 'applied';
         default:
           return 'rejected';
       }
     } catch (err) {
+      if (err instanceof ForbiddenException) {
+        await this.prisma.syncOp.delete({ where: { clientOpId: op.clientOpId } }).catch(() => undefined);
+        return 'rejected';
+      }
       // Remove the idempotency marker if downstream persistence failed so client retries succeed.
       await this.prisma.syncOp.delete({ where: { clientOpId: op.clientOpId } }).catch(() => undefined);
       throw err;
@@ -188,19 +271,21 @@ export class SyncService {
     if (principal.role === 'parent' && isUuidString(profileId)) {
       await this.prisma.childProfile.updateMany({
         where: { id: profileId, parentId: principal.sub, deletedAt: null },
-        data: { deletedAt: op.clientUpdatedAt },
+        data: { deletedAt: new Date() },
       });
     }
     return 'applied';
   }
 
-  private async applyCreativeState(principal: WatotoClaims, op: SyncOpInput): Promise<SyncOpResult> {
+  private async applyCreativeState(
+    authorizedChildId: string | null,
+    op: SyncOpInput,
+  ): Promise<SyncOpResult> {
     const parsed = creativeStatePayloadSchema.safeParse(op.payload);
     if (!parsed.success) return 'rejected';
-    const childId = await this.resolveOpChildId(principal, parsed.data.profileId);
-    if (childId) {
+    if (authorizedChildId) {
       const child = await this.prisma.childProfile.findUnique({
-        where: { id: childId },
+        where: { id: authorizedChildId },
         select: { settings: true },
       });
       if (child) {
@@ -215,7 +300,7 @@ export class SyncService {
           updatedAt: op.clientUpdatedAt.toISOString(),
         };
         await this.prisma.childProfile.update({
-          where: { id: childId },
+          where: { id: authorizedChildId },
           data: {
             settings: { ...currentSettings, creative: nextCreative } as Prisma.InputJsonValue,
           },
@@ -258,7 +343,7 @@ export class SyncService {
       if (err instanceof NotFoundException) {
         return 'rejected'; // quiz unpublished or unknown slug
       }
-      throw err; // rethrow transient DB errors so outer catch rolls back syncOp for retry
+      throw err;
     }
   }
 

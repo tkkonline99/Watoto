@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/security/crypto_utils.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'child_profile.dart';
@@ -48,12 +49,13 @@ class _ChildFormState extends State<ChildForm> {
   }
 
   void _emit() {
-    final name = _controller.text.trim();
+    final raw = _controller.text;
+    final clean = sanitizeChildNickname(raw);
     widget.onChanged(ChildFormValue(
-      nickname: name,
+      nickname: clean,
       avatarKey: _avatar,
       birthYear: _birthYear,
-      isValid: name.isNotEmpty,
+      isValid: isCoppaSafeNickname(raw),
     ));
   }
 
@@ -72,10 +74,12 @@ class _ChildFormState extends State<ChildForm> {
         const SizedBox(height: 8),
         TextField(
           controller: _controller,
+          maxLength: 24,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
             hintText: l10n.childNicknameHint,
             border: const OutlineInputBorder(),
+            counterText: '',
           ),
         ),
         const SizedBox(height: 20),

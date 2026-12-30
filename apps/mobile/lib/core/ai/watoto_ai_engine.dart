@@ -146,9 +146,13 @@ class ParentCoachBriefing {
 }
 
 /// Strips any PII-shaped keys (`nickname`, `name`, `email`, `birthYear`,
-/// `deviceId`, `childId`, `pin`, `password`) from an outbound AI payload so
-/// zero personal data can ever leave the device (COPPA / GDPR-K / Apple Kids).
-Map<String, Object?> sanitizeAiPayload(Map<String, Object?> raw) {
+/// `deviceId`, `childId`, `pin`, `password`) AND scrubs emails, phone numbers,
+/// bearer tokens, and optional [redactTokens] (such as local child nicknames)
+/// from string values so zero personal data can ever leave the device.
+Map<String, Object?> sanitizeAiPayload(
+  Map<String, Object?> raw, {
+  Iterable<String> redactTokens = const [],
+}) {
   const forbidden = <String>{
     'nickname',
     'name',
@@ -162,13 +166,67 @@ Map<String, Object?> sanitizeAiPayload(Map<String, Object?> raw) {
     'password',
     'token',
   };
+  final nameTokens = redactTokens
+      .map((s) => s.trim())
+      .where((s) => s.length >= 2)
+      .toList();
+
+  Object? scrubValue(Object? val) {
+    if (val is String) {
+      var s = val
+          .replaceAll(
+            RegExp(r'\bBearer\s+[A-Za-z0-9._~+/-]+=*', caseSensitive: false),
+            '',
+          )
+          .replaceAll(
+            RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
+            '',
+          )
+          .replaceAll(RegExp(r'(?:\+?\d[\d\s().-]{6,}\d)'), '');
+      for (final token in nameTokens) {
+        s = s.replaceAll(
+          RegExp('\\b${RegExp.escape(token)}\\b', caseSensitive: false),
+          'friend',
+        );
+      }
+      return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    }
+    if (val is Map) {
+      return sanitizeAiPayload(
+        val.map((k, v) => MapEntry('$k', v)),
+        redactTokens: nameTokens,
+      );
+    }
+    if (val is List) {
+      return val.map(scrubValue).toList();
+    }
+    return val;
+  }
+
   final clean = <String, Object?>{};
   for (final entry in raw.entries) {
     final lower = entry.key.toLowerCase().replaceAll('_', '');
     if (forbidden.contains(lower)) continue;
-    clean[entry.key] = entry.value;
+    clean[entry.key] = scrubValue(entry.value);
   }
   return clean;
+}
+
+bool _isChildSafeCloudText(String text, {required int maxLen}) {
+  if (text.isEmpty || text.length > maxLen) return false;
+  if (RegExp(
+    r'(?:https?://|www\.|mailto:|javascript:|tel:)',
+    caseSensitive: false,
+  ).hasMatch(text)) {
+    return false;
+  }
+  if (RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}').hasMatch(text)) {
+    return false;
+  }
+  if (RegExp(r'(?:\+?\d[\d\s().-]{7,}\d)').hasMatch(text)) {
+    return false;
+  }
+  return true;
 }
 
 /// COPPA-safe hybrid AI engine for Watoto:
@@ -207,15 +265,19 @@ class WatotoAiEngine {
         endpoint.startsWith('https://') &&
         _http != null) {
       try {
-        final payload = sanitizeAiPayload(<String, Object?>{
-          'kind': kind.name,
-          'subject': subject,
-          'stage': stage,
-          'locale': locale,
-          'promptContext': promptContext.length > 160
-              ? promptContext.substring(0, 160)
-              : promptContext,
-        });
+        final childNames = store.children.map((c) => c.nickname);
+        final payload = sanitizeAiPayload(
+          <String, Object?>{
+            'kind': kind.name,
+            'subject': subject,
+            'stage': stage,
+            'locale': locale,
+            'promptContext': promptContext.length > 160
+                ? promptContext.substring(0, 160)
+                : promptContext,
+          },
+          redactTokens: childNames,
+        );
         final headers = <String, String>{'Content-Type': 'application/json'};
         if (tokenProvider != null) {
           final token = await tokenProvider!();
@@ -233,16 +295,21 @@ class WatotoAiEngine {
         if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body) as Map<String, dynamic>;
           final rawBody = (data['body'] as String?)?.trim();
-          final headline = data['headline'] as String?;
-          if (rawBody != null &&
-              rawBody.isNotEmpty &&
-              !RegExp(r'https?://', caseSensitive: false).hasMatch(rawBody)) {
-            final safeBody =
-                rawBody.length > 400 ? rawBody.substring(0, 400) : rawBody;
+          final rawHeadline = (data['headline'] as String?)?.trim();
+          final cappedBody = rawBody != null && rawBody.length > 400
+              ? rawBody.substring(0, 400)
+              : rawBody;
+          if (cappedBody != null &&
+              _isChildSafeCloudText(cappedBody, maxLen: 400)) {
+            final safeHeadline =
+                (rawHeadline != null &&
+                    _isChildSafeCloudText(rawHeadline, maxLen: 96))
+                ? rawHeadline
+                : _headlineFor(kind, locale);
             return AiSocraticReply(
               kind: kind,
-              headline: headline ?? _headlineFor(kind, locale),
-              body: safeBody,
+              headline: safeHeadline,
+              body: cappedBody,
               locale: locale,
               fromCloud: true,
             );

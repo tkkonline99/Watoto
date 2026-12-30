@@ -27,11 +27,12 @@ const premiumAnnualId = 'watoto.premium.annual';
 /// Prefer [effectiveFreeStageMax] for gating (respects PUBLISH_FREE_ONLY).
 const int freeStageMax = 5;
 
-/// True when local sandbox IAP is allowed (never in production release).
+/// True when local sandbox IAP is allowed (strictly disabled in release builds).
 bool get sandboxIapEnabled {
+  if (kReleaseMode) return false;
   const force = bool.fromEnvironment('ALLOW_SANDBOX_IAP', defaultValue: false);
   if (force) return true;
-  return !kReleaseMode;
+  return kDebugMode;
 }
 
 class Entitlement {

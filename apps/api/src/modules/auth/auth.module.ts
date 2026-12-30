@@ -2,16 +2,29 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { loadConfig } from '../../common/config/config';
 import { AuthController } from './auth.controller';
-import { TokenService } from './token.service';
+import { TokenService, WATOTO_JWT_AUDIENCE, WATOTO_JWT_ISSUER } from './token.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
-
-const config = loadConfig();
 
 @Module({
   imports: [
-    JwtModule.register({
-      secret: config.jwtSecret,
-      signOptions: { expiresIn: config.jwtAccessTtl },
+    JwtModule.registerAsync({
+      useFactory: () => {
+        const config = loadConfig();
+        return {
+          secret: config.jwtSecret,
+          signOptions: {
+            algorithm: 'HS256',
+            expiresIn: config.jwtAccessTtl,
+            issuer: WATOTO_JWT_ISSUER,
+            audience: WATOTO_JWT_AUDIENCE,
+          },
+          verifyOptions: {
+            algorithms: ['HS256'],
+            issuer: WATOTO_JWT_ISSUER,
+            audience: WATOTO_JWT_AUDIENCE,
+          },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

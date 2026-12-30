@@ -48,9 +48,9 @@ const _numberWords = {
   ],
 };
 
-/// Generate a fresh spelled-out 3-digit challenge.
+/// Generate a fresh spelled-out 3-digit challenge using a CSPRNG by default.
 ParentGateChallenge makeParentGate([Random? rng]) {
-  final r = rng ?? Random();
+  final r = rng ?? Random.secure();
   final digits = List.generate(3, (_) => r.nextInt(10));
   return ParentGateChallenge(
     prompt: digits.map((d) => _numberWords['en']![d]).join(' — '),

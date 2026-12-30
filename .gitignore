@@ -1,10 +1,28 @@
-# Node / NestJS
+# Node / NestJS / Environment Secrets
 node_modules/
 dist/
 coverage/
 *.log
 .env
-.env.local
+.env.*
+!.env.example
+!apps/api/.env.example
+
+# Signing keys, certificates & cloud service accounts (never commit)
+*.jks
+*.keystore
+key.properties
+*.p8
+*.p12
+*.mobileprovision
+firebase-sa.json
+*service-account*.json
+
+# Local agent / IDE settings
+.claude/*.local.json
+.idea/
+.vscode/
+*.iml
 
 # Flutter / Dart
 .dart_tool/
@@ -26,11 +44,6 @@ apps/mobile/assets/audio/en/
 apps/mobile/assets/audio/fr/
 apps/mobile/assets/audio/sw/
 
-# IDE
-.idea/
-.vscode/
-*.iml
-
 # OS
 Thumbs.db
 .DS_Store
@@ -40,7 +53,6 @@ Thumbs.db
 *.tfstate
 *.tfstate.*
 
-# Python bytecode. content/ gained importable modules (authoring.py) when the
-# stage scripts started sharing a pipeline, and CPython caches them next door.
+# Python bytecode
 __pycache__/
 *.pyc

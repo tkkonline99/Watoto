@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/publish_config.dart';
+import '../../core/offline/offline_providers.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/watoto_theme.dart';
 import '../../router/return_to.dart';
@@ -62,6 +63,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
       final router = GoRouter.maybeOf(context);
       final ret = router != null ? returnTo(context) : null;
       if (ret != null && ret.isNotEmpty) {
+        if (!isAdultGuardedLocation(ret)) {
+          ref.read(sessionProvider.notifier).lockParent();
+        }
         router!.go(ret);
       }
     }
@@ -122,6 +126,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
             final router = GoRouter.maybeOf(context);
             final ret = router != null ? returnTo(context) : null;
             if (ret != null && ret.isNotEmpty) {
+              if (!isAdultGuardedLocation(ret)) {
+                ref.read(sessionProvider.notifier).lockParent();
+              }
               router!.go(ret);
             } else {
               router?.go('/parent');

@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none';" />
   <title>Watoto Privacy Policy</title>
   <style>
     body {
@@ -89,6 +91,7 @@
   <ul>
     <li><strong>Cloud infrastructure</strong> (when cloud is enabled) — Firebase / Google Cloud under our configuration</li>
     <li><strong>App stores</strong> — for distribution and (if you enable purchases later) billing</li>
+    <li><strong>Optional cloud AI tutor processor</strong> (only when cloud is enabled and the parent explicitly opts into <em>AI Learning Features</em>) — OpenAI API, receiving only PII-scrubbed educational topic context (never child names, emails, or identifiers, and not used to train models)</li>
     <li><strong>Law enforcement</strong> when required by valid legal process</li>
   </ul>
   <p>We do not sell personal information.</p>

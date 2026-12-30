@@ -76,29 +76,36 @@ const SAMPLE_LESSON_BODY = {
 };
 
 async function main(): Promise<void> {
-  await prisma.user.upsert({
-    where: { firebaseUid: 'dev-parent' },
-    update: {},
-    create: {
-      id: DEMO_PARENT_ID,
-      firebaseUid: 'dev-parent',
-      email: 'demo@watoto.app',
-      role: 'parent',
-      displayName: 'Demo Parent',
-    },
-  });
+  const env = process.env.NODE_ENV ?? 'development';
+  const allowDemoSeed =
+    process.env.SEED_DEMO_USERS === 'true' ||
+    (env !== 'production' && env !== 'staging');
 
-  await prisma.childProfile.upsert({
-    where: { id: DEMO_CHILD_ID },
-    update: {},
-    create: {
-      id: DEMO_CHILD_ID,
-      parentId: DEMO_PARENT_ID,
-      nickname: 'Amani',
-      birthMonth: new Date('2022-06-01'),
-      ageBand: 'b3_5',
-    },
-  });
+  if (allowDemoSeed) {
+    await prisma.user.upsert({
+      where: { firebaseUid: 'dev-parent' },
+      update: {},
+      create: {
+        id: DEMO_PARENT_ID,
+        firebaseUid: 'dev-parent',
+        email: 'demo@watoto.app',
+        role: 'parent',
+        displayName: 'Demo Parent',
+      },
+    });
+
+    await prisma.childProfile.upsert({
+      where: { id: DEMO_CHILD_ID },
+      update: {},
+      create: {
+        id: DEMO_CHILD_ID,
+        parentId: DEMO_PARENT_ID,
+        nickname: 'Amani',
+        birthMonth: new Date('2022-06-01'),
+        ageBand: 'b3_5',
+      },
+    });
+  }
 
   const math = await prisma.subject.upsert({
     where: { slug: 'math' },

@@ -1,20 +1,11 @@
 /// Downloadable neural voiceover pack manager (Parent Zone only).
-///
-/// Families on devices without a stock Swahili or French TTS voice — or
-/// parents who want the studio-warm neural voiceover (`en-US-AnaNeural`,
-/// `sw-TZ-RehemaNeural`, `fr-FR-EloiseNeural`) offline — can download a per-
-/// language `.zip` pack from the `voice-pack-v1` release without bloating the
-/// base Play Store / App Store download.
-///
-/// Lookup order in [NarrationController]:
-///   1. Bundled asset (`assets/audio/<lang>/<audioKey>.mp3`)
-///   2. Downloaded voice pack file (`<appSupport>/voice_packs/<lang>/<audioKey>.mp3`)
-///   3. On-device [FlutterTts]
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -24,17 +15,17 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../offline/offline_providers.dart';
+import '../security/crypto_utils.dart';
 
 /// Set `--dart-define=WATOTO_VOICE_PACKS_ENABLED=false` to hide the Parent Zone
-/// voice-pack downloader if the release host is not yet public (prevents 404s
-/// during App Store / Play Store review; on-device TTS still runs).
+/// voice-pack downloader if the release host is not yet public.
 const voicePacksEnabled = bool.fromEnvironment(
   'WATOTO_VOICE_PACKS_ENABLED',
   defaultValue: true,
 );
 
-/// Default GitHub Release base URL hosting `en.zip`, `sw.zip`, `fr.zip`, and
-/// `voice_pack_index.json`. Overridable via `--dart-define=WATOTO_VOICE_PACK_BASE_URL=...`.
+/// Default HTTPS GitHub Release base URL hosting `en.zip`, `sw.zip`, `fr.zip`,
+/// and `voice_pack_index.json`.
 const defaultVoicePackBaseUrl = String.fromEnvironment(
   'WATOTO_VOICE_PACK_BASE_URL',
   defaultValue:
@@ -72,8 +63,8 @@ const voicePackCatalog = <VoicePackCatalogEntry>[
   ),
 ];
 
-/// Manages downloading, verifying (SHA-256), extracting, and resolving
-/// offline neural voiceover MP3 clips per language (`en`, `sw`, `fr`).
+/// Manages downloading, verifying (fail-closed SHA-256 over HTTPS), atomically
+/// extracting, and resolving offline neural voiceover MP3 clips per language.
 class VoicePackService {
   VoicePackService({
     required OfflineStore store,
@@ -85,6 +76,9 @@ class VoicePackService {
        _baseDirProvider = baseDirProvider ?? getApplicationSupportDirectory {
     _store = store;
   }
+
+  static const int maxCompressedArchiveBytes = 120 * 1024 * 1024; // 120 MB
+  static final RegExp _sha256HexRe = RegExp(r'^[a-fA-F0-9]{64}$');
 
   late final OfflineStore _store;
   final bool _ownsHttpClient;
@@ -102,10 +96,22 @@ class VoicePackService {
 
   static bool _isSafeAudioKey(String key) =>
       key.isNotEmpty &&
+      key.length <= 128 &&
       !key.contains('..') &&
       !key.contains('/') &&
       !key.contains('\\') &&
       _safeAudioKeyRe.hasMatch(key);
+
+  Uri _requireHttpsUri(String pathSuffix) {
+    final normalizedBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final uri = Uri.tryParse('$normalizedBase/$pathSuffix');
+    if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty) {
+      throw StateError('Voice pack downloads require a valid HTTPS URL.');
+    }
+    return uri;
+  }
 
   void dispose() {
     if (_ownsHttpClient) {
@@ -117,8 +123,6 @@ class VoicePackService {
   final Map<String, Set<String>> _installedKeys = {};
   final Set<String> _downloading = {};
 
-  /// Supported on native targets (iOS, Android, macOS, Windows, Linux) when
-  /// enabled via `WATOTO_VOICE_PACKS_ENABLED`.
   bool get isSupported => !kIsWeb && voicePacksEnabled;
 
   bool isDownloading(String langCode) => _downloading.contains(langCode);
@@ -139,8 +143,6 @@ class VoicePackService {
     return dir;
   }
 
-  /// Registers an already-known directory and clip set in memory (used at boot
-  /// or in unit tests).
   void registerInstalledClips(
     String langCode,
     Directory rootDir,
@@ -152,8 +154,6 @@ class VoicePackService {
     };
   }
 
-  /// Resolves the absolute filesystem path for [audioKey] in [langCode] if a
-  /// downloaded voice pack has that clip on disk, or null otherwise.
   String? resolveDownloadedClip(
     String langCode,
     String? audioKey, {
@@ -185,8 +185,6 @@ class VoicePackService {
     return null;
   }
 
-  /// Scans `<appSupport>/voice_packs/` on startup so previously downloaded
-  /// packs are immediately available to [resolveDownloadedClip].
   Future<void> warmUpIndex() async {
     if (kIsWeb) return;
     try {
@@ -198,7 +196,10 @@ class VoicePackService {
         await for (final entity in langDir.list(followLinks: false)) {
           if (entity is File && entity.path.toLowerCase().endsWith('.mp3')) {
             final name = entity.uri.pathSegments.last;
-            keys.add(name.substring(0, name.length - 4));
+            final stem = name.substring(0, name.length - 4);
+            if (_isSafeAudioKey(stem)) {
+              keys.add(stem);
+            }
           }
         }
         _installedKeys[entry.langCode] = keys;
@@ -215,9 +216,43 @@ class VoicePackService {
     }
   }
 
-  /// Downloads `<baseUrl>/<langCode>.zip`, verifies [expectedSha256] when
-  /// provided, extracts `.mp3` clips into `<appSupport>/voice_packs/<langCode>/`,
-  /// and updates [OfflineStore].
+  Future<Uint8List> _downloadBytesBounded(Uri uri, int maxBytes) async {
+    final request = http.Request('GET', uri);
+    final streamed = await _http
+        .send(request)
+        .timeout(const Duration(minutes: 3));
+    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      throw HttpException(
+        'Voice pack download failed (${streamed.statusCode})',
+        uri: uri,
+      );
+    }
+    final declaredLength = streamed.contentLength;
+    if (declaredLength != null && declaredLength > maxBytes) {
+      throw const FormatException(
+        'Voice pack archive exceeds maximum allowed download size.',
+      );
+    }
+    final builder = BytesBuilder(copy: false);
+    var received = 0;
+    await for (final chunk in streamed.stream.timeout(
+      const Duration(seconds: 45),
+    )) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        throw const FormatException(
+          'Voice pack archive exceeds maximum allowed download size.',
+        );
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  /// Downloads `<baseUrl>/<langCode>.zip` over HTTPS, requires and verifies a
+  /// 64-hex SHA-256 checksum (failing closed if missing or mismatched),
+  /// extracts `.mp3` clips into an isolated staging folder, and atomically
+  /// swaps them into `<appSupport>/voice_packs/<langCode>/`.
   Future<int> downloadAndInstall(
     String langCode, {
     String? expectedSha256,
@@ -233,32 +268,38 @@ class VoicePackService {
     }
     _downloading.add(langCode);
     try {
-      final uri = Uri.parse('$baseUrl/$langCode.zip');
-      final response = await _http
-          .get(uri)
-          .timeout(const Duration(minutes: 3));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
-          'Voice pack download failed (${response.statusCode})',
-          uri: uri,
-        );
-      }
-      final bytes = response.bodyBytes;
+      final zipUri = _requireHttpsUri('$langCode.zip');
       var requiredSha = expectedSha256?.trim();
       if (requiredSha == null || requiredSha.isEmpty) {
         requiredSha = await _fetchManifestZipSha256(langCode);
       }
-      if (requiredSha != null && requiredSha.isNotEmpty) {
-        final digest = sha256.convert(bytes).toString().toLowerCase();
-        if (digest != requiredSha.toLowerCase()) {
-          throw const FormatException('Voice pack SHA-256 digest mismatch.');
-        }
+      // Fail-closed: never extract an archive without a verified SHA-256 digest.
+      if (requiredSha == null || !_sha256HexRe.hasMatch(requiredSha)) {
+        throw const FormatException(
+          'Voice pack SHA-256 checksum is missing or malformed.',
+        );
+      }
+
+      final bytes = await _downloadBytesBounded(
+        zipUri,
+        maxCompressedArchiveBytes,
+      );
+      final actualSha = sha256.convert(bytes).toString().toLowerCase();
+      if (!constantTimeStringEqual(actualSha, requiredSha.toLowerCase())) {
+        throw const FormatException('Voice pack SHA-256 digest mismatch.');
       }
 
       final root = await _rootDir();
       final langDirPath = '${root.path}/$langCode';
+      final stagingDirPath =
+          '${root.path}/.staging_${langCode}_${DateTime.now().microsecondsSinceEpoch}';
+
       final extractedKeys = await Isolate.run<Set<String>>(
-        () => _extractMp3Archive(bytes, langDirPath),
+        () => _extractMp3ArchiveAtomically(
+          bytes,
+          stagingDirPath: stagingDirPath,
+          targetDirPath: langDirPath,
+        ),
       );
 
       _installedKeys[langCode] = extractedKeys;
@@ -273,7 +314,6 @@ class VoicePackService {
     }
   }
 
-  /// Deletes all extracted MP3 files for [langCode] and marks it uninstalled.
   Future<void> removePack(String langCode) async {
     if (!_isValidLangCode(langCode)) return;
     _installedKeys.remove(langCode);
@@ -288,14 +328,11 @@ class VoicePackService {
     } catch (_) {}
   }
 
-  /// Fetches `<baseUrl>/voice_pack_index.json` when available and extracts the
-  /// SHA-256 checksum for `<langCode>.zip`.
   Future<String?> _fetchManifestZipSha256(String langCode) async {
     try {
-      final uri = Uri.parse('$baseUrl/voice_pack_index.json');
-      final res = await _http.get(uri).timeout(const Duration(seconds: 10));
-      if (res.statusCode < 200 || res.statusCode >= 300) return null;
-      final decoded = jsonDecode(res.body);
+      final uri = _requireHttpsUri('voice_pack_index.json');
+      final rawBytes = await _downloadBytesBounded(uri, 2 * 1024 * 1024);
+      final decoded = jsonDecode(utf8.decode(rawBytes));
       if (decoded is! Map) return null;
       final zips = decoded['zips'];
       if (zips is Map) {
@@ -312,46 +349,113 @@ class VoicePackService {
   }
 }
 
-Set<String> _extractMp3Archive(Uint8List bytes, String langDirPath) {
+bool _looksLikeMp3Header(List<int> bytes) {
+  if (bytes.length < 4) return false;
+  // 'ID3' tag header
+  if (bytes[0] == 0x49 && bytes[1] == 0x44 && bytes[2] == 0x33) return true;
+  // Raw MPEG frame sync (11 set bits: 0xFF followed by 0xE0..0xFF)
+  if (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0) return true;
+  return false;
+}
+
+Set<String> _extractMp3ArchiveAtomically(
+  Uint8List bytes, {
+  required String stagingDirPath,
+  required String targetDirPath,
+}) {
   const maxExtractedFiles = 15000;
   const maxSingleFileBytes = 25 * 1024 * 1024; // 25 MB
   const maxTotalExtractedBytes = 350 * 1024 * 1024; // 350 MB
 
-  final archive = ZipDecoder().decodeBytes(bytes);
-  final langDir = Directory(langDirPath);
-  if (!langDir.existsSync()) {
-    langDir.createSync(recursive: true);
+  final stagingDir = Directory(stagingDirPath);
+  if (stagingDir.existsSync()) {
+    stagingDir.deleteSync(recursive: true);
   }
-  final extractedKeys = <String>{};
-  var totalBytes = 0;
-  for (final file in archive.files) {
-    if (!file.isFile) continue;
-    if (extractedKeys.length >= maxExtractedFiles) {
-      throw const FormatException('Voice pack archive exceeds maximum clip count.');
+  stagingDir.createSync(recursive: true);
+
+  try {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final extractedKeys = <String>{};
+    var declaredTotalBytes = 0;
+    var actualTotalBytes = 0;
+
+    for (final file in archive.files) {
+      if (!file.isFile) continue;
+      if (extractedKeys.length >= maxExtractedFiles) {
+        throw const FormatException(
+          'Voice pack archive exceeds maximum clip count.',
+        );
+      }
+      final normalized = file.name.replaceAll('\\', '/');
+      if (normalized.contains('..') || normalized.startsWith('/')) {
+        continue; // Guard against ZipSlip path traversal.
+      }
+      final baseName = normalized.split('/').last;
+      if (!baseName.toLowerCase().endsWith('.mp3')) continue;
+      final stem = baseName.substring(0, baseName.length - 4);
+      if (!VoicePackService._isSafeAudioKey(stem)) continue;
+
+      // Zip-bomb pre-decompression guard: check central-directory uncompressed
+      // size header BEFORE invoking `file.content` zlib inflation.
+      if (file.size < 0 || file.size > maxSingleFileBytes) {
+        throw const FormatException(
+          'Voice pack clip exceeds maximum allowed size.',
+        );
+      }
+      declaredTotalBytes += file.size;
+      if (declaredTotalBytes > maxTotalExtractedBytes) {
+        throw const FormatException(
+          'Voice pack archive exceeds maximum extracted size.',
+        );
+      }
+
+      final content = file.content as List<int>;
+      if (content.length > maxSingleFileBytes) {
+        throw const FormatException(
+          'Voice pack clip exceeds maximum allowed size.',
+        );
+      }
+      actualTotalBytes += content.length;
+      if (actualTotalBytes > maxTotalExtractedBytes) {
+        throw const FormatException(
+          'Voice pack archive exceeds maximum extracted size.',
+        );
+      }
+      if (!_looksLikeMp3Header(content)) {
+        throw const FormatException(
+          'Voice pack entry failed MP3 header validation.',
+        );
+      }
+
+      final outFile = File('${stagingDir.path}/$baseName');
+      outFile.writeAsBytesSync(content, flush: true);
+      extractedKeys.add(stem);
     }
-    final normalized = file.name.replaceAll('\\', '/');
-    if (normalized.contains('..')) continue; // guard against zip-slip
-    final baseName = normalized.split('/').last;
-    if (!baseName.toLowerCase().endsWith('.mp3')) continue;
-    final stem = baseName.substring(0, baseName.length - 4);
-    if (!VoicePackService._isSafeAudioKey(stem)) continue;
-    final content = file.content as List<int>;
-    if (content.length > maxSingleFileBytes) {
-      throw const FormatException('Voice pack clip exceeds maximum allowed size.');
+
+    // Atomic directory swap so a partial failure never leaves a half-extracted pack.
+    final targetDir = Directory(targetDirPath);
+    final backupDir = Directory('${targetDirPath}_old');
+    if (backupDir.existsSync()) {
+      backupDir.deleteSync(recursive: true);
     }
-    totalBytes += content.length;
-    if (totalBytes > maxTotalExtractedBytes) {
-      throw const FormatException('Voice pack archive exceeds maximum extracted size.');
+    if (targetDir.existsSync()) {
+      targetDir.renameSync(backupDir.path);
     }
-    final outFile = File('${langDir.path}/$baseName');
-    outFile.writeAsBytesSync(content);
-    extractedKeys.add(stem);
+    stagingDir.renameSync(targetDir.path);
+    if (backupDir.existsSync()) {
+      backupDir.deleteSync(recursive: true);
+    }
+    return extractedKeys;
+  } catch (_) {
+    if (stagingDir.existsSync()) {
+      try {
+        stagingDir.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+    rethrow;
   }
-  return extractedKeys;
 }
 
-/// Bumped whenever a voice pack is installed or removed so Parent Zone UI
-/// rebuilds.
 final voicePackTickProvider = StateProvider<int>((_) => 0);
 
 final voicePackServiceProvider = Provider<VoicePackService>((ref) {

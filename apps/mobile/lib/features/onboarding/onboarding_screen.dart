@@ -106,7 +106,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               final email = _email.text.trim();
               if (!(email.contains('@') && email.contains('.') && email.length >= 5)) {
                 setState(() => _secureError = l10n.invalidEmail);
-              } else if (_password.text.length < 6) {
+              } else if (_password.text.length < OfflineStore.passwordMinLength) {
                 setState(() => _secureError = l10n.passwordTooShort);
               } else {
                 setState(() => _secureError = null);

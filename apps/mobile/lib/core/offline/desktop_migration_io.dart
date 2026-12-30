@@ -67,12 +67,15 @@ Future<void> migrateLegacyDesktopData(String supportPath) async {
       f.renameSync(backup.path);
     }
 
-    // Every box together: progress without its account would be keyed to a
-    // child who does not exist in this profile.
+    // Every box together (plus any desktop Hive encryption key file): progress
+    // without its account or cipher key would strand the migrated profile.
     final sep = Platform.pathSeparator;
     for (final f in best.listSync()) {
-      if (f is File && f.path.endsWith('.hive')) {
-        f.copySync('$supportPath$sep${f.path.split(sep).last}');
+      if (f is File) {
+        final base = f.path.split(sep).last;
+        if (base.endsWith('.hive') || base == '.watoto_hive.key') {
+          f.copySync('$supportPath$sep$base');
+        }
       }
     }
   } catch (_) {
