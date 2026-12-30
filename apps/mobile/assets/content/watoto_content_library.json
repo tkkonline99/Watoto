@@ -39642,8 +39642,8 @@
           "feedback": "9 o'clock. Big hand up, little hand on 9.",
           "mechanic": "tap",
           "visual": {
-            "mode": "token",
-            "ref": "clock",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "Set the clock to 9 o'clock"
           }
         },
@@ -49111,8 +49111,8 @@
           "feedback": "Nobody tells the time by counting to sixty.",
           "mechanic": "celebrate",
           "visual": {
-            "mode": "token",
-            "ref": "clock",
+            "mode": "scene",
+            "ref": "clock.face",
             "alt": "A real clock out loud at three different times today"
           }
         }

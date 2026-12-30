@@ -334,8 +334,8 @@ def resolve(item, part, kind, index, tokens, briefs, on_disk):
         if ref:
             return {"mode": "slot", "ref": ref, "alt": alt}, "page-art"
 
-    if kind == "step":
-        ref = step_ref(item, index)
+    if kind in ("step", "question"):
+        ref = step_ref(item, index) if kind == "step" else question_ref(item, index)
         if ref in on_disk:
             return {"mode": "slot", "ref": ref, "alt": alt}, "drawn"
 
